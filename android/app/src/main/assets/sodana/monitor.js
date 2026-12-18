@@ -871,7 +871,7 @@
   // multi-filter links compact. Fragments are read locally and are not sent to TSETMC.
   (async function () {
     try {
-      var fragment = String(location.hash || '');
+      var fragment = String(location.hash || (window.__tswFilterToken ? '#tsw=' + window.__tswFilterToken : ''));
       var match = fragment.match(/^#tsw=([A-Za-z0-9_-]+)$/);
       if (!match) throw new Error('اطلاعات فیلتر همراه لینک نیست. از دکمه «شروع پایش» در سایت موبایل استفاده کن.');
       var token = match[1];
