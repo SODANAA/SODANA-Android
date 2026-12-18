@@ -64,7 +64,7 @@ input{accent-color:#D9A441;width:20px;height:20px}
 <div class="filter-list" id="filterList"><div class="empty">هنوز فیلتر وارد نشده است.</div></div>
 <button type="button" class="secondary" id="startMonitor">▶ شروع پایش در TSETMC</button>
 <p class="hint" id="monitorHelp">فیلترهای روشن مستقیم به صفحه TSETMC منتقل می‌شوند؛ دانلود و انتخاب فایل لازم نیست. پس از باز شدن صفحه، نشانک Safari را لمس کن.</p>
-<div style="background:#101923;border-radius:10px;padding:10px;margin-top:8px"><b style="font-size:12px">کد نشانک Safari (یک‌بار ذخیره شود)</b><textarea id="bookmarkletCode" readonly rows="3" dir="ltr" style="width:100%;margin-top:7px;background:#0b1118;color:#E8D48A;border:1px solid #345;border-radius:8px;padding:8px;font-size:11px;word-break:break-all">javascript:(function(){var s=document.createElement('script');s.src='https://sodanaa.github.io/SODANA-Android/monitor.js?v=93';document.head.appendChild(s)})()</textarea><button type="button" class="secondary" id="copyBookmarklet">کپی کد نشانک</button></div>
+<div style="background:#101923;border-radius:10px;padding:10px;margin-top:8px"><b style="font-size:12px">کد نشانک Safari (یک‌بار ذخیره شود)</b><textarea id="bookmarkletCode" readonly rows="3" dir="ltr" style="width:100%;margin-top:7px;background:#0b1118;color:#E8D48A;border:1px solid #345;border-radius:8px;padding:8px;font-size:11px;word-break:break-all">javascript:(function(){var s=document.createElement('script');s.src='https://sodanaa.github.io/SODANA-Android/monitor.js?v=94';document.head.appendChild(s)})()</textarea><button type="button" class="secondary" id="copyBookmarklet">کپی کد نشانک</button></div>
 </section>
 
 
@@ -139,20 +139,26 @@ input{accent-color:#D9A441;width:20px;height:20px}
       try{await navigator.clipboard.writeText(code);el('monitorHelp').textContent='کد نشانک کپی شد. در Safari یک نشانک بساز و نشانی آن را با این کد جایگزین کن.';}
       catch(e){el('monitorHelp').textContent='کپی خودکار ممکن نشد؛ کد بالا را کامل انتخاب و کپی کن.';}
     });
-    el('startMonitor').addEventListener('click',function(){
+    el('startMonitor').addEventListener('click',async function(){
       var active=savedFilters.filter(function(f){return f&&f.enabled!==false&&f.name&&f.code;});
       if(!active.length){el('monitorHelp').textContent='ابتدا دست‌کم یک فیلتر را روشن کن.';return;}
       try{
         var transfer=active.map(function(f){return {name:String(f.name),code:String(f.code),id:String(f.id||f.name),enabled:true};});
         var bytes=new TextEncoder().encode(JSON.stringify(transfer));
+        var packed=bytes,prefix='';
+        if(typeof CompressionStream!=='undefined'){
+          try{
+            var compressed=await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+            if(compressed.byteLength<bytes.byteLength){packed=new Uint8Array(compressed);prefix='gz_';}
+          }catch(compressError){}
+        }
         var binary='';
-        for(var i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
-        var encoded=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+        for(var i=0;i<packed.length;i++)binary+=String.fromCharCode(packed[i]);
+        var encoded=prefix+btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
         var target='https://old.tsetmc.com/Loader.aspx?ParTree=15131F#tsw='+encoded;
-        // Offer a real same-tab link for the user to tap. This avoids browser
-        // popup/navigation blocking that can affect scripted cross-site redirects.
-        el('monitorHelp').innerHTML='اطلاعات '+Math.round(bytes.length/1024)+' کیلوبایت آماده انتقال است. برای ورود به TSETMC روی لینک زیر بزن:<br><a id="openTsetmcLink" href="'+target+'" target="_self" style="display:inline-block;margin-top:8px;padding:9px 14px;border-radius:9px;background:#D9A441;color:#211a0d;font-weight:bold;text-decoration:none">باز کردن صفحه پایش TSETMC</a>';
-      }catch(e){el('monitorHelp').textContent='انتقال مستقیم فیلترها انجام نشد: '+e.message;}
+        el('monitorHelp').textContent='اطلاعات '+active.length.toLocaleString('fa-IR')+' فیلتر آماده شد؛ در حال باز کردن TSETMC...';
+        window.location.href=target;
+      }catch(e){el('monitorHelp').textContent='انتقال فیلترها انجام نشد: '+e.message;}
     });
   }
   function loadMobileFilters(){
