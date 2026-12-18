@@ -1,4 +1,4 @@
 plugins {
-    id("com.android.application") version "7.4.2" apply false
-    id("org.jetbrains.kotlin.android") version "1.8.22" apply false
+    id("com.android.application") version "3.5.4" apply false
+    id("kotlin-android") version "1.3.72" apply false
 }
