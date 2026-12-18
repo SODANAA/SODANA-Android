@@ -867,22 +867,30 @@
   eventLine('فیلترهای فعال: ' + filters.length + ' · نام همه فیلترها در پنل نمایش داده شد.', '#9fe6c5');
   cycle();
   }
-  // Filter data is carried in the TSETMC URL fragment by the mobile dashboard.
-  // Fragments are not sent to TSETMC servers; the bookmarklet reads them locally.
-  try {
-    var fragment = String(location.hash || '');
-    var match = fragment.match(/^#tsw=([A-Za-z0-9_-]+)$/);
-    if (!match) throw new Error('اطلاعات فیلتر همراه لینک نیست. از دکمه «شروع پایش» در سایت موبایل استفاده کن.');
-    var base64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
-    while (base64.length % 4) base64 += '=';
-    var binary = atob(base64), bytes = new Uint8Array(binary.length);
-    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    var data = JSON.parse(new TextDecoder('utf-8').decode(bytes));
-    var filters = Array.isArray(data) ? data : (data && Array.isArray(data.filters) ? data.filters : []);
-    if (!filters.length) throw new Error('هیچ فیلتر معتبری در لینک پیدا نشد.');
-    startMonitor(filters);
-  } catch (e) {
-    alert('دریافت خودکار فیلترها انجام نشد: ' + (e.message || e));
-    window.__tswMobileMonitor = false;
-  }
+  // Filter data is carried in the TSETMC URL fragment; gzip payloads keep
+  // multi-filter links compact. Fragments are read locally and are not sent to TSETMC.
+  (async function () {
+    try {
+      var fragment = String(location.hash || '');
+      var match = fragment.match(/^#tsw=([A-Za-z0-9_-]+)$/);
+      if (!match) throw new Error('اطلاعات فیلتر همراه لینک نیست. از دکمه «شروع پایش» در سایت موبایل استفاده کن.');
+      var token = match[1];
+      var compressed = token.indexOf('gz_') === 0;
+      var base64 = (compressed ? token.slice(3) : token).replace(/-/g, '+').replace(/_/g, '/');
+      while (base64.length % 4) base64 += '=';
+      var binary = atob(base64), bytes = new Uint8Array(binary.length);
+      for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      if (compressed) {
+        if (typeof DecompressionStream === 'undefined') throw new Error('مرورگر این دستگاه فشرده‌گشایی اطلاعات را پشتیبانی نمی‌کند؛ Chrome را به‌روز کن.');
+        bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+      }
+      var data = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+      var filters = Array.isArray(data) ? data : (data && Array.isArray(data.filters) ? data.filters : []);
+      if (!filters.length) throw new Error('هیچ فیلتر معتبری در لینک پیدا نشد.');
+      startMonitor(filters);
+    } catch (e) {
+      alert('دریافت خودکار فیلترها انجام نشد: ' + (e.message || e));
+      window.__tswMobileMonitor = false;
+    }
+  })();
 })();
