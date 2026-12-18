@@ -447,11 +447,24 @@
     }
     throw new Error('بخش فیلتر TSETMC پیدا نشد.');
   }
-  function visibleFilterEditor() {
-    return Array.from(document.querySelectorAll('#InputFilterCode')).find(visible) || null;
+  function findVisibleInPage(selector, preferredDoc) {
+    var docs = pageDocuments();
+    if (preferredDoc && docs.indexOf(preferredDoc) >= 0) {
+      var preferred = Array.from(preferredDoc.querySelectorAll(selector)).find(visible);
+      if (preferred) return preferred;
+    }
+    for (var i = 0; i < docs.length; i++) {
+      if (docs[i] === preferredDoc) continue;
+      var found = Array.from(docs[i].querySelectorAll(selector)).find(visible);
+      if (found) return found;
+    }
+    return null;
   }
-  function visibleFilterNameInput() {
-    return Array.from(document.querySelectorAll('#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle')).find(visible) || null;
+  function visibleFilterEditor() {
+    return findVisibleInPage('#InputFilterCode');
+  }
+  function visibleFilterNameInput(preferredDoc) {
+    return findVisibleInPage('#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle', preferredDoc);
   }
   async function executeFilter(f) {
     var currentHost = String((window.location && window.location.hostname) || '').toLowerCase();
@@ -500,7 +513,8 @@
       }
     }
 
-    var nameInput = visibleFilterNameInput();
+    var editorDoc = editor.ownerDocument || document;
+    var nameInput = visibleFilterNameInput(editorDoc);
     if (!nameInput) throw new Error('کادر نام فیلتر پیدا نشد؛ برای جلوگیری از ثبت فیلتر بدون نام، ذخیره انجام نشد.');
     setValue(nameInput, f.name);
     setValue(editor, f.code);
@@ -509,7 +523,7 @@
       throw new Error('نام یا کد فیلتر در فرم قرار نگرفت؛ ثبت انجام نشد.');
     }
 
-    var filterContent = Array.from(document.querySelectorAll('#FilterContent')).find(visible);
+    var filterContent = Array.from(editorDoc.querySelectorAll('#FilterContent')).find(visible);
     var area = filterContent || (editor.closest && editor.closest('#FilterContent')) || editor.parentElement;
     var saveLabels = /^(ثبت|ذخیره|ذخیره تغییرات|تأیید|تایید|save|ok)$/i;
     var saveButton = area && Array.from(area.querySelectorAll('a,button,div,input')).find(function (el) {
