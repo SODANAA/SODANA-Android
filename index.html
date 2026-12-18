@@ -148,7 +148,7 @@ input{accent-color:#D9A441;width:20px;height:20px}
         var binary='';
         for(var i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);
         var encoded=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-        var target='http://old.tsetmc.com/Loader.aspx?ParTree=15131F#tsw='+encoded;
+        var target='https://old.tsetmc.com/Loader.aspx?ParTree=15131F#tsw='+encoded;
         el('monitorHelp').textContent='در حال انتقال '+Math.round(bytes.length/1024)+' کیلوبایت اطلاعات فیلتر به TSETMC...';
         // Navigate in the current tab because mobile Safari may leave a popup in the background.
         window.location.assign(target);
