@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
    @Override public void onPageFinished(WebView view,String url){
     super.onPageFinished(view,url); String host=Uri.parse(url).getHost();
     if(isTsetmcHost(host)&&monitorScript!=null&&!monitorScript.isEmpty()) {
+     view.evaluateJavascript("window.__tswAndroidTsetmcContext=true;",null);
      if(pendingFilterToken!=null&&!pendingFilterToken.isEmpty())
       view.evaluateJavascript("window.__tswFilterToken="+org.json.JSONObject.quote(pendingFilterToken)+";",null);
      view.evaluateJavascript("eval("+org.json.JSONObject.quote(monitorScript)+")",null);
