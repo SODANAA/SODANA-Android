@@ -77,6 +77,7 @@
       '#tsw-mobile-panel .tsw-head button{cursor:pointer;touch-action:auto;color:#F4E7C2;background:#3b3423;border:1px solid #B99B50;border-radius:6px;padding:3px 8px;margin:0;width:auto;font:inherit;font-weight:bold}' +
       '@media(max-width:380px){#tsw-mobile-panel .tsw-head{gap:4px;padding:7px 6px;min-height:45px}#tsw-mobile-panel .tsw-brand{width:90px}#tsw-mobile-panel .tsw-brand img{width:90px;height:31px}#tsw-mobile-panel .tsw-brand-subtitle{font-size:5.5px;letter-spacing:0}#tsw-mobile-panel .tsw-head-title{font-size:9px;padding:4px 5px}#tsw-mobile-panel .tsw-head button{font-size:10px;padding:3px 4px}#tsw-mobile-panel .tsw-layout-btn{font-size:9px!important;padding:3px 4px!important}}' +
       '#tsw-mobile-panel .tsw-body{overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:10px;min-height:0;background:#252525}' +
+      '#tsw-mobile-panel.tsw-page-visible{height:142px!important;max-height:142px!important;bottom:6px!important;top:auto!important;}#tsw-mobile-panel.tsw-page-visible .tsw-body{overflow:hidden;padding:4px 8px;gap:2px;}#tsw-mobile-panel.tsw-page-visible #tsw-results,#tsw-mobile-panel.tsw-page-visible #tsw-events{display:none!important;}#tsw-mobile-panel.tsw-page-visible #tsw-status{font-size:12px;line-height:1.5;max-height:70px;overflow:auto;}' +
       '#tsw-mobile-panel #tsw-status{padding:6px 2px;color:#D9A441;font-size:15px}' +
       '#tsw-mobile-panel #tsw-results{display:flex;flex-direction:column;gap:10px;margin:0}' +
       '#tsw-mobile-panel.tsw-layout-vertical #tsw-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;align-items:stretch;column-gap:10px;row-gap:0;margin:0;overflow:visible}' +
@@ -112,7 +113,7 @@
       '#tsw-mobile-panel .tsw-side-tools button.is-active{background:#E8D6A0;color:#302719}' +
       '@media(max-width:380px){#tsw-mobile-panel .tsw-resize-pad{grid-template-columns:70px 70px 118px;column-gap:12px;padding:16px}#tsw-mobile-panel .tsw-arrow{width:70px;height:70px}#tsw-mobile-panel .tsw-side-tools{min-width:118px;padding-left:11px}#tsw-mobile-panel .tsw-side-tools button{min-width:118px;min-height:90px;padding:13px 10px;font-size:22.5px}}' +
       '</style>' +
-      '<div class="tsw-head"><div class="tsw-brand"><img src="https://sodanaa.github.io/TSETMC-Mobile-Test/sodana-gold-logo.webp?v=20261216" alt="SODANA"><span class="tsw-brand-subtitle">Iranian Stock Market Filter Management Software</span></div><span class="tsw-head-title">خروجی زنده پایش فیلترها</span><span class="tsw-head-actions"><button class="tsw-layout-btn is-active" id="tsw-layout-vertical" data-layout="vertical" type="button" aria-pressed="true">عمودی</button><button class="tsw-layout-btn" id="tsw-layout-horizontal" data-layout="horizontal" type="button" aria-pressed="false">افقی</button><button id="tsw-stop" type="button">توقف</button></span></div>' +
+      '<div class="tsw-head"><div class="tsw-brand"><img src="https://sodanaa.github.io/TSETMC-Mobile-Test/sodana-gold-logo.webp?v=20261216" alt="SODANA"><span class="tsw-brand-subtitle">Iranian Stock Market Filter Management Software</span></div><span class="tsw-head-title">خروجی زنده پایش فیلترها</span><span class="tsw-head-actions"><button id="tsw-show-page" type="button">نمایش صفحه</button><button class="tsw-layout-btn is-active" id="tsw-layout-vertical" data-layout="vertical" type="button" aria-pressed="true">عمودی</button><button class="tsw-layout-btn" id="tsw-layout-horizontal" data-layout="horizontal" type="button" aria-pressed="false">افقی</button><button id="tsw-stop" type="button">توقف</button></span></div>' +
       '<div class="tsw-body"><div id="tsw-results"></div><div id="tsw-status">آماده‌سازی...</div><div id="tsw-events"></div></div>';
     document.documentElement.appendChild(root);
     root.classList.add('tsw-layout-vertical');
@@ -222,6 +223,12 @@
     }, true);
 
     root.querySelector('#tsw-stop').onclick = stop;
+    root.querySelector('#tsw-show-page').addEventListener('click', function(){
+      var showPage = !root.classList.contains('tsw-page-visible');
+      root.classList.toggle('tsw-page-visible', showPage);
+      this.textContent = showPage ? 'نمایش پنل کامل' : 'نمایش صفحه';
+      closeResizePad();
+    });
     root.querySelectorAll('.tsw-layout-btn').forEach(function (button) {
       button.addEventListener('pointerdown', function (event) {
         if (event.pointerType === 'touch') event.preventDefault();
