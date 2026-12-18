@@ -223,11 +223,25 @@
     }, true);
 
     root.querySelector('#tsw-stop').onclick = stop;
+    // In page-view mode detach the monitor panel completely so the actual
+    // TSETMC watchlist is visible; monitoring timers and state keep running.
+    var pageRestore = document.createElement('button');
+    pageRestore.type = 'button';
+    pageRestore.textContent = 'بازگشت به پنل SODANA';
+    pageRestore.setAttribute('aria-label', 'بازگشت به پنل پایش SODANA');
+    pageRestore.style.cssText = 'position:fixed;z-index:2147483647;right:10px;bottom:10px;max-width:90vw;padding:10px 14px;border:2px solid #D9A441;border-radius:10px;background:#252525;color:#F4E7C2;font: bold 14px Tahoma,Arial,sans-serif;box-shadow:0 3px 14px #000b;direction:rtl;';
+    pageRestore.addEventListener('click', function() {
+      pageRestore.remove();
+      document.documentElement.appendChild(root);
+      root.classList.remove('tsw-page-visible');
+      var pageButton = root.querySelector('#tsw-show-page');
+      if (pageButton) pageButton.textContent = 'نمایش صفحه';
+    });
     root.querySelector('#tsw-show-page').addEventListener('click', function(){
-      var showPage = !root.classList.contains('tsw-page-visible');
-      root.classList.toggle('tsw-page-visible', showPage);
-      this.textContent = showPage ? 'نمایش پنل کامل' : 'نمایش صفحه';
       closeResizePad();
+      root.remove();
+      document.documentElement.appendChild(pageRestore);
+      status('نمایش صفحه دیده‌بان TSETMC؛ پایش در پس‌زمینه ادامه دارد.');
     });
     root.querySelectorAll('.tsw-layout-btn').forEach(function (button) {
       button.addEventListener('pointerdown', function (event) {
@@ -371,11 +385,21 @@
   function findFilterList() {
     var docs = pageDocuments();
     for (var i = 0; i < docs.length; i++) {
-      var lists = Array.from(docs[i].querySelectorAll('#FilterIndex'));
+      var lists = Array.from(docs[i].querySelectorAll('#FilterIndex,[id*="FilterIndex"],[class*="FilterIndex"]'));
       var found = lists.find(visible);
       if (found) return found;
     }
     return null;
+  }
+  function filterPageDiagnostics() {
+    var page = accessiblePageDocuments();
+    var parts = page.docs.map(function(doc, index) {
+      var count = function(selector) { try { return doc.querySelectorAll(selector).length; } catch(e) { return -1; } };
+      return "سند" + (index + 1) + "{FilterIndex:" + count('[id*="FilterIndex"]') +
+        ",InputFilterCode:" + count('#InputFilterCode') + ",MwQuery:" + count('.MwQuery') +
+        ",textarea:" + count('textarea') + "}";
+    });
+    return "تشخیص: " + parts.join("؛ ") + "؛ فریم مسدود:" + page.blockedFrames;
   }
   function findQueryButton() {
     var docs = pageDocuments();
@@ -447,12 +471,12 @@
     el.dispatchEvent(new EventCtor('change', { bubbles: true }));
     return true;
   }
-  async function waitFor(fn, timeout) {
+  async function waitFor(fn, timeout, label) {
     var start = Date.now();
     while (Date.now() - start < (timeout || 9000)) {
       var v = fn(); if (v) return v; await sleep(160);
     }
-    throw new Error('بخش فیلتر TSETMC پیدا نشد.');
+    throw new Error((label || 'بخش موردنیاز فیلتر') + ' پیدا نشد. ' + filterPageDiagnostics());
   }
   function findVisibleInPage(selector, preferredDoc) {
     var docs = pageDocuments();
@@ -498,7 +522,7 @@
     if (!editor) {
       var queryButton = findQueryButton();
       if (!list && queryButton) click(queryButton);
-      list = await waitFor(filterList, 10000);
+      list = await waitFor(filterList, 10000, 'فهرست فیلترها (#FilterIndex)');
 
       existing = findSaved(list, norm(f.name));
       if (existing) {
@@ -516,7 +540,7 @@
         if (!addButton && list) addButton = list.querySelector('.awesome.black');
         if (!addButton || !visible(addButton)) throw new Error('دکمه افزودن فیلتر در فهرست TSETMC پیدا نشد.');
         click(addButton);
-        editor = await waitFor(function () { return visibleFilterEditor(); }, 10000);
+        editor = await waitFor(function () { return visibleFilterEditor(); }, 10000, 'ویرایشگر کد فیلتر (#InputFilterCode)');
       }
     }
 
@@ -542,7 +566,7 @@
     click(saveButton);
 
     list = await waitFor(filterList, 10000);
-    var match = await waitFor(function () { return findSaved(filterList(), norm(f.name)); }, 10000);
+    var match = await waitFor(function () { return findSaved(filterList(), norm(f.name)); }, 10000, 'فیلتر ذخیره‌شده با نام «' + f.name + '»');
     click(match);
 
     // Do not continue to snapshot reading until TSETMC has returned to the
