@@ -1,31 +1,17 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    id("kotlin-android")
 }
 
 android {
-    namespace = "com.sodana.app"
-    compileSdk = 33
+    compileSdkVersion(28)
 
     defaultConfig {
         applicationId = "com.sodana.app"
-        minSdk = 23
-        targetSdk = 23
-        versionCode = 5
-        versionName = "1.1.3"
-    }
-
-    signingConfigs {
-        getByName("debug") {
-            enableV1Signing = true
-            enableV2Signing = false
-        }
-    }
-
-    buildTypes {
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("debug")
-        }
+        minSdkVersion(23)
+        targetSdkVersion(23)
+        versionCode = 6
+        versionName = "1.1.4"
     }
 
     compileOptions {
