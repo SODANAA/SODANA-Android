@@ -454,7 +454,8 @@
     return Array.from(document.querySelectorAll('#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle')).find(visible) || null;
   }
   async function executeFilter(f) {
-    if (!location.hostname.includes('tsetmc.com')) throw new Error('این فرمان فقط در صفحه TSETMC اجرا می‌شود.');
+    var currentHost = String((window.location && window.location.hostname) || '').toLowerCase();
+    if (window.__tswAndroidTsetmcContext !== true && !/(^|\\.)tsetmc\\.com$/.test(currentHost)) throw new Error('این فرمان فقط در صفحه TSETMC اجرا می‌شود.');
     var filterList = function () { return findFilterList(); };
     // Match the known-working extension behavior: selecting a saved filter
     // is confirmed by allowing TSETMC to react, not by requiring parsed rows.
