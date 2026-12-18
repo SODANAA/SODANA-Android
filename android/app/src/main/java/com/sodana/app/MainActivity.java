@@ -18,6 +18,7 @@ public class MainActivity extends Activity {
  private WebView webView;
  private ValueCallback<Uri[]> fileCallback;
  private String monitorScript;
+ private String pendingFilterToken;
  @Override protected void onCreate(Bundle state){
   super.onCreate(state); monitorScript=readAsset("sodana/monitor.js");
   webView=new WebView(this);
@@ -29,8 +30,11 @@ public class MainActivity extends Activity {
   webView.setWebViewClient(new WebViewClient(){
    @Override public void onPageFinished(WebView view,String url){
     super.onPageFinished(view,url); String host=Uri.parse(url).getHost();
-    if(isTsetmcHost(host)&&monitorScript!=null&&!monitorScript.isEmpty())
+    if(isTsetmcHost(host)&&monitorScript!=null&&!monitorScript.isEmpty()) {
+     if(pendingFilterToken!=null&&!pendingFilterToken.isEmpty())
+      view.evaluateJavascript("window.__tswFilterToken="+org.json.JSONObject.quote(pendingFilterToken)+";",null);
      view.evaluateJavascript("eval("+org.json.JSONObject.quote(monitorScript)+")",null);
+    }
    }
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return handleNavigation(request.getUrl());}
    @SuppressWarnings("deprecation") @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return handleNavigation(Uri.parse(url));}
@@ -47,7 +51,12 @@ public class MainActivity extends Activity {
  }
  private boolean handleNavigation(Uri uri){
   String scheme=uri.getScheme(),host=uri.getHost();
-  if("file".equals(scheme)||"about".equals(scheme)||isTsetmcHost(host))return false;
+  if(isTsetmcHost(host)) {
+   String fragment=uri.getFragment();
+   if(fragment!=null&&fragment.startsWith("tsw=")) pendingFilterToken=fragment.substring(4);
+   return false;
+  }
+  if("file".equals(scheme)||"about".equals(scheme))return false;
   if(host!=null&&(host.equals("github.io")||host.endsWith(".github.io")))return false;
   try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}catch(Exception ignored){}
   return true;
