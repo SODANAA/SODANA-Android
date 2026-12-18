@@ -4,16 +4,22 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.ViewGroup
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    @Volatile private var monitorScript: String? = null
+    @Volatile private var monitorLoading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,10 +37,7 @@ class MainActivity : Activity() {
                     super.onPageFinished(view, url)
                     val host = Uri.parse(url).host.orEmpty()
                     if (host == "old.tsetmc.com" || host == "tsetmc.com" || host.endsWith(".tsetmc.com")) {
-                        view.evaluateJavascript(
-                            "(function(){if(window.__sodanaMonitorLoader)return;window.__sodanaMonitorLoader=true;var s=document.createElement('script');s.src='https://sodanaa.github.io/SODANA-Android/monitor.js';s.async=true;document.documentElement.appendChild(s);})();",
-                            null
-                        )
+                        injectMonitor(view)
                     }
                 }
 
@@ -75,6 +78,49 @@ class MainActivity : Activity() {
         }
     }
 
+    // Download the monitor in native code, then execute it in the TSETMC WebView.
+    // This avoids relying on Chrome bookmarks or a page-created external script tag.
+    private fun injectMonitor(view: WebView) {
+        val cached = monitorScript
+        if (cached != null) {
+            runMonitor(view, cached)
+            return
+        }
+        synchronized(this) {
+            if (monitorLoading) return
+            monitorLoading = true
+        }
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(MONITOR_URL) .openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    requestMethod = "GET"
+                    setRequestProperty("Cache-Control", "no-cache")
+                }
+                val script = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                monitorScript = script
+                runOnUiThread {
+                    val host = Uri.parse(view.url.orEmpty()).host.orEmpty()
+                    if (host == "old.tsetmc.com" || host == "tsetmc.com" || host.endsWith(".tsetmc.com")) {
+                        runMonitor(view, script)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("SODANA", "Could not load monitor script", e)
+            } finally {
+                connection?.disconnect()
+                monitorLoading = false
+            }
+        }.start()
+    }
+
+    private fun runMonitor(view: WebView, script: String) {
+        // Quote the source as a JS string so newlines and quotes remain safe.
+        view.evaluateJavascript("eval(" + JSONObject.quote(script) + ")", null)
+    }
+
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
@@ -103,5 +149,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val FILE_REQUEST = 4102
+        private const val MONITOR_URL = "https://sodanaa.github.io/SODANA-Android/monitor.js?v=95"
     }
 }
