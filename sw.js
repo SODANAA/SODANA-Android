@@ -1,4 +1,4 @@
-const CACHE='sodana-shell-v4';
+const CACHE='sodana-shell-v5';
 const ASSETS=['./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./monitor.js','./sodana-gold-logo.webp'];
 
 self.addEventListener('install',event=>{
