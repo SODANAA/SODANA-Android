@@ -8,9 +8,9 @@ android {
     defaultConfig {
         applicationId = "com.sodana.app"
         minSdkVersion(23)
-        targetSdkVersion(23)
-        versionCode = 9
-        versionName = "1.1.7"
+        targetSdkVersion(28)
+        versionCode = 10
+        versionName = "1.1.8"
     }
 
     compileOptions {
