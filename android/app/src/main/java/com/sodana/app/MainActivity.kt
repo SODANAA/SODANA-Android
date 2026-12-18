@@ -27,6 +27,17 @@ class MainActivity : Activity() {
             settings.allowFileAccess = true
             settings.mediaPlaybackRequiresUserGesture = true
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    val host = Uri.parse(url).host.orEmpty()
+                    if (host == "old.tsetmc.com" || host == "tsetmc.com" || host.endsWith(".tsetmc.com")) {
+                        view.evaluateJavascript(
+                            "(function(){if(window.__sodanaMonitorLoader)return;window.__sodanaMonitorLoader=true;var s=document.createElement('script');s.src='https://sodanaa.github.io/SODANA-Android/monitor.js';s.async=true;document.documentElement.appendChild(s);})();",
+                            null
+                        )
+                    }
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val host = request.url.host.orEmpty()
                     return if (host == "github.io" || host.endsWith(".github.io") ||
