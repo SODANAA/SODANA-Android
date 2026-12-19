@@ -10,6 +10,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebSettings;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -25,6 +26,9 @@ public class MainActivity extends Activity {
   webView=new WebView(this);
   webView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
   webView.getSettings().setJavaScriptEnabled(true);
+  // The legacy TSETMC filter page still loads some resources over HTTP.
+  // Android 7 WebView blocks mixed content by default, leaving its filter DOM empty.
+  webView.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
   webView.addJavascriptInterface(new AndroidBridge(),"SodanaAndroid");
   webView.getSettings().setDomStorageEnabled(true);
   webView.getSettings().setAllowFileAccess(true);
