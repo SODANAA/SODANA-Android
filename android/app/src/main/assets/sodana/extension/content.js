@@ -1087,4 +1087,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 });
-// Android layout initialization parity with iPhone monitor; fixed two-column layout 1.5.0
+// Android layout initialization parity with iPhone monitor; fixed two-column layout 1.5.0; build marker
