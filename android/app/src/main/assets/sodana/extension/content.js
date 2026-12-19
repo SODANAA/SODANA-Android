@@ -23,6 +23,11 @@ function visible(el) {
 }
 function click(el) {
   if (!el) throw new Error("عنصر موردنیاز در دیده‌بان پیدا نشد.");
+  // Match the proven iPhone bookmarklet: invoke native click activation.
+  if (typeof el.click === "function") {
+    el.click();
+    return;
+  }
   const view = el.ownerDocument && el.ownerDocument.defaultView || window;
   el.dispatchEvent(new view.MouseEvent("click", { bubbles: true, cancelable: true, view: view }));
 }
