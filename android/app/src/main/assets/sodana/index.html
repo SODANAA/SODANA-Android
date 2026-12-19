@@ -170,7 +170,7 @@ input{accent-color:#D9A441;width:20px;height:20px}
       var saved=JSON.parse(localStorage.getItem('tsetmc_mobile_filters_v1')||localStorage.getItem('sodana_filters_v1')||'[]');
       savedFilters=Array.isArray(saved)?saved.filter(function(x){return x&&typeof x.name==='string'&&typeof x.code==='string';}).slice(0,20):[];
     }catch(e){savedFilters=[];}
-    el('importFilters').addEventListener('click',function(){el('filterImport').click();});
+    el('importFilters').addEventListener('click',function(){if(window.SodanaAndroid&&typeof window.SodanaAndroid.allowFileChooser==='function')window.SodanaAndroid.allowFileChooser();el('filterImport').click();});
     el('filterImport').addEventListener('change',async function(){
       var file=this.files&&this.files[0];if(!file)return;
       try{
