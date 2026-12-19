@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
    pendingFilterToken=token==null?"":token.replaceAll("[^A-Za-z0-9_\\-]","");
    fileChooserAllowed=false;
    runOnUiThread(new Runnable(){public void run(){
-    String target="https://www.tsetmc.com/";
+    String target="https://old.tsetmc.com/Loader.aspx?ParTree=15131F";
     if(!pendingFilterToken.isEmpty())target+="#tsw="+pendingFilterToken;
     webView.loadUrl(target);
    }});
