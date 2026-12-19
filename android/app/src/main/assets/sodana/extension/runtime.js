@@ -6,7 +6,7 @@ function EventBus(){this.items=[];}EventBus.prototype.addListener=function(fn){i
 function read(k){try{return JSON.parse(localStorage.getItem('sodana.ext.'+k));}catch(e){return null;}}
 function write(k,v){localStorage.setItem('sodana.ext.'+k,JSON.stringify(v));}
 var local={
- get:function(keys){return Promise.resolve().then(function(){var out={};if(keys==null){for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('sodana.ext.')===0){var n=k.slice(12);out[n]=read(n);}}}else if(typeof keys==='string'){out[keys]=read(keys);}else if(Array.isArray(keys)){keys.forEach(function(k){out[k]=read(k);});}else{Object.keys(keys).forEach(function(k){var v=read(k);out[k]=v===null?keys[k]:v;});}return out;});},
+ get:function(keys){return Promise.resolve().then(function(){var out={};if(keys==null){for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('sodana.ext.')===0){var n=k.slice(11);out[n]=read(n);}}}else if(typeof keys==='string'){out[keys]=read(keys);}else if(Array.isArray(keys)){keys.forEach(function(k){out[k]=read(k);});}else{Object.keys(keys).forEach(function(k){var v=read(k);out[k]=v===null?keys[k]:v;});}return out;});},
  set:function(obj){Object.keys(obj||{}).forEach(function(k){write(k,obj[k]);});return Promise.resolve();},
  remove:function(keys){(Array.isArray(keys)?keys:[keys]).forEach(function(k){localStorage.removeItem('sodana.ext.'+k);});return Promise.resolve();},
  clear:function(){var a=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('sodana.ext.')===0)a.push(k);}a.forEach(function(k){localStorage.removeItem(k);});return Promise.resolve();}
