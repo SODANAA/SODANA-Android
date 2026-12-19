@@ -102,6 +102,9 @@ public class MainActivity extends Activity {
     webView.loadUrl(target);
    }});
   }
+  @JavascriptInterface public void openUrl(final String url){
+   runOnUiThread(new Runnable(){public void run(){try{Uri u=Uri.parse(url);if(isTsetmcHost(u.getHost()))webView.loadUrl(url);else startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}}});
+  }
   @JavascriptInterface public void stopMonitoring(){
    runOnUiThread(new Runnable(){public void run(){
     webView.evaluateJavascript("try{if(window.chrome&&chrome.runtime)chrome.runtime.sendMessage({type:'STOP_MULTI_MONITOR'});}catch(e){}",null);
