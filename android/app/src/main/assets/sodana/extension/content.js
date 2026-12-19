@@ -307,25 +307,35 @@ function extractSnapshot() {
     });
   });
 
-  // TSETMC legacy MarketWatch may expose tickers only as .t0c.t0c1 cells.
-  // Search these cells whenever the general row pass found no symbols.
-  if (!byCode.size && !byName.size) {
-    docs.forEach(doc => {
-      [...doc.querySelectorAll("#main .t0c.t0c1")].filter(visible).forEach(cell => {
-        const code = instrumentCodeFromElement(cell);
-        let name = symbolNameFromRow(cell);
-        if (!name) {
-          const link = cell.querySelector("a.inst,a,[onclick]");
-          if (link) name = cleanSymbolCandidate(link.innerText || link.textContent || link.getAttribute("title"));
-        }
-        if (!name && cell.parentElement) name = symbolNameFromRow(cell.parentElement);
-        if (!name) return;
-        const key = normalizeSymbolText(name);
-        if (code) byCode.set(code, { key: code, insCode: code, name });
-        else byName.set(key, { key, insCode: "", name });
-      });
+  // Always read the legacy ticker column explicitly. On Android WebView,
+  // the parent #main row can be present before its nested cells are exposed to
+  // the generic row parser; a conditional fallback would then miss real rows.
+  docs.forEach(doc => {
+    [...doc.querySelectorAll("#main .t0c.t0c1")].filter(visible).forEach(cell => {
+      let name = cleanSymbolCandidate(cell.innerText || cell.textContent || cell.getAttribute("title"));
+      const link = cell.querySelector("a.inst,a,[onclick]") ||
+        (cell.matches && cell.matches("a.inst,a,[onclick]") ? cell : null);
+      if (!name && link) name = cleanSymbolCandidate(link.innerText || link.textContent || link.getAttribute("title"));
+      if (!name) {
+        const parent = cell.closest("#main > div[id]") || cell.parentElement;
+        if (parent) name = symbolNameFromRow(parent);
+      }
+      if (!name) return;
+      let code = instrumentCodeFromElement(cell);
+      if (!code && link) code = instrumentCodeFromElement(link);
+      if (!code) {
+        const parent = cell.closest("#main > div[id]");
+        if (parent) code = instrumentCodeFromElement(parent);
+      }
+      const key = normalizeSymbolText(name);
+      if (code) {
+        byCode.set(code, { key: code, insCode: code, name });
+        byName.delete(key);
+      } else if (![...byCode.values()].some(item => normalizeSymbolText(item.name) === key)) {
+        byName.set(key, { key, insCode: "", name });
+      }
     });
-  }
+  });
 
   const found = [...byCode.values(), ...byName.values()];
   if (found.length) {
@@ -368,7 +378,7 @@ function extractSnapshot() {
     }
   }
 
-  const diagnostic = ` [سندها=${docs.length}، ردیف‌ها=${totalRows}، ردیف‌های #main=${totalMainRows}، سلول‌های نماد=${totalSymbolCells}، لینک‌های .inst=${totalInstLinks}، محدوده‌های #main=${mainSurfaces.length}]`;
+  const diagnostic = ` [سندها=${docs.length}، ردیف‌ها=${totalRows}، ردیف‌های #main=${totalMainRows}، سلول‌های نماد=${totalSymbolCells}، لینک‌های .inst=${totalInstLinks}، محدوده‌های #main=${mainSurfaces.length}، فریم‌ها=${docs.reduce((n,d)=>n+d.querySelectorAll("iframe,frame").length,0)}]`;
   return { valid: false, rows: [], reason: "ردیف معتبر دیده‌بان پیدا نشد یا جدول هنوز به‌روزرسانی نشده است" + diagnostic };
 }
 function sendSnapshot(snapshot) {
