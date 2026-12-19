@@ -489,6 +489,9 @@ function ensureMultiDashboard() {
       #tsw-multi-dashboard .tsw-resize-se{right:-3px;bottom:-3px;cursor:nwse-resize}
       #tsw-multi-dashboard .tsw-resize-sw{left:-3px;bottom:-3px;cursor:nesw-resize}
       #tsw-multi-dashboard.tsw-minimized{width:320px!important;height:auto!important;min-height:0!important;left:50%!important;right:auto!important;top:auto!important;bottom:0!important;transform:translateX(-50%);border-radius:10px 10px 0 0}
+      #tsw-multi-dashboard.tsw-fullscreen{position:fixed!important;inset:0!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;border-radius:0!important;transform:none!important;resize:none!important}
+      #tsw-multi-dashboard.tsw-fullscreen .tsw-body{flex:1 1 auto;min-height:0}
+      #tsw-multi-dashboard.tsw-fullscreen .tsw-resize-handle{display:none!important}
       #tsw-multi-dashboard.tsw-minimized .tsw-body,#tsw-multi-dashboard.tsw-minimized .tsw-resize-handle{display:none!important}
       #tsw-multi-dashboard.tsw-minimized .tsw-head{min-height:42px;border-radius:10px 10px 0 0}
       @media(max-width:900px){#tsw-multi-dashboard .tsw-body.tsw-layout-vertical{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -499,6 +502,7 @@ function ensureMultiDashboard() {
       <button type="button" data-action="mode-vertical">نمایش عمودی</button>
       <button type="button" data-action="mode-horizontal">نمایش افقی</button>
       <button type="button" data-action="export-excel">خروجی اکسل</button>
+      <button type="button" data-action="fullscreen">تمام صفحه</button>
       <button type="button" data-action="collapse">کمینه‌سازی پنل</button>
       <button type="button" data-action="close">پنهان‌کردن پنل</button>
       <button type="button" data-action="stop-monitor">توقف پایش</button>
@@ -631,6 +635,31 @@ function ensureMultiDashboard() {
   root.addEventListener("click", event => {
     const action = event.target ? event.target.getAttribute("data-action") : null;
     if (action) closeTools();
+    if (action === "fullscreen") {
+      const enabled = root.classList.toggle("tsw-fullscreen");
+      const fullscreenButtons = root.querySelectorAll('[data-action="fullscreen"]');
+      fullscreenButtons.forEach(button => { button.textContent = enabled ? "بازگشت" : "تمام صفحه"; });
+      if (enabled) {
+        root.classList.remove("tsw-minimized", "tsw-collapsed");
+        root.style.left = "0"; root.style.top = "0"; root.style.right = "0"; root.style.bottom = "0";
+        root.style.width = "100vw"; root.style.height = "100vh";
+      } else {
+        root.style.left = "12px"; root.style.top = "auto"; root.style.right = "auto"; root.style.bottom = "12px";
+        root.style.width = "80vw"; root.style.height = "80vh";
+        try {
+          const savedSize = JSON.parse(localStorage.getItem("tsw-multi-dashboard-size") || "null");
+          if (savedSize && Number.isFinite(savedSize.width) && Number.isFinite(savedSize.height)) {
+            root.style.width = Math.max(260, Math.round(savedSize.width)) + "px";
+            root.style.height = Math.max(180, Math.round(savedSize.height)) + "px";
+            if (Number.isFinite(savedSize.left) && Number.isFinite(savedSize.top)) {
+              root.style.left = Math.max(0, Math.round(savedSize.left)) + "px";
+              root.style.top = Math.max(0, Math.round(savedSize.top)) + "px";
+              root.style.bottom = "auto";
+            }
+          }
+        } catch (_) {}
+      }
+    }
     if (action === "collapse") root.classList.toggle("tsw-collapsed");
     if (action === "close") root.style.display = "none";
     if (action === "export-excel") exportMultiDashboardToExcel();
