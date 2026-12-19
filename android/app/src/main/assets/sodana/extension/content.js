@@ -494,8 +494,7 @@ function ensureMultiDashboard() {
       #tsw-multi-dashboard.tsw-fullscreen .tsw-resize-handle{display:none!important}
       #tsw-multi-dashboard.tsw-minimized .tsw-body,#tsw-multi-dashboard.tsw-minimized .tsw-resize-handle{display:none!important}
       #tsw-multi-dashboard.tsw-minimized .tsw-head{min-height:42px;border-radius:10px 10px 0 0}
-      @media(max-width:520px){#tsw-multi-dashboard .tsw-body.tsw-layout-vertical{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @media(max-width:520px){#tsw-multi-dashboard .tsw-body.tsw-layout-vertical{grid-template-columns:minmax(0,1fr)}#tsw-multi-dashboard .tsw-head-title{display:none}}
+      @media(max-width:520px){#tsw-multi-dashboard .tsw-head-title{display:none}}
     </style>
     <div class="tsw-head"><div class="tsw-brand"><img alt="SODANA" src="${SODANA_DASHBOARD_LOGO}"><small>STOCK MARKET MONITOR</small></div><span class="tsw-head-title">خروجی زنده پایش فیلترها</span><div class="tsw-head-actions"><button type="button" data-action="mode-vertical" aria-pressed="true">عمودی</button><button type="button" data-action="mode-horizontal" aria-pressed="false">افقی</button><button type="button" data-action="export-excel" title="دریافت خروجی اکسل">اکسل</button><button type="button" data-action="collapse" title="کمینه‌سازی">−</button><button type="button" data-action="close" title="بستن">×</button></div></div>
     <div class="tsw-tools" role="group" aria-label="ابزارهای پنل شناور">
