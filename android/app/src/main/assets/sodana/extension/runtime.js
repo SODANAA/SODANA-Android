@@ -12,7 +12,7 @@ var local={
  clear:function(){var a=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('sodana.ext.')===0)a.push(k);}a.forEach(function(k){localStorage.removeItem(k);});return Promise.resolve();}
 };
 var messageBus=new EventBus(), alarmBus=new EventBus(), removedBus=new EventBus(), clickedBus=new EventBus(), closedBus=new EventBus(), alarmTimers={};
-function nativeNotify(id,opt,cb){var ok=false;try{if(window.SodanaAndroid&&SodanaAndroid.showNotification){SodanaAndroid.showNotification(String(opt.title||''),String(opt.message||''));ok=true;}}catch(e){}if(cb)setTimeout(function(){cb(id);},0);return Promise.resolve(id);}
+function nativeNotify(id,opt,cb){try{if(window.SodanaAndroid&&SodanaAndroid.showNotification){var all=read('notificationTargets')||{},target=all[id]||{};SodanaAndroid.showNotification(String(id),String(opt.title||''),String(opt.message||''),String(target.insCode||''),String(target.symbol||''));}}catch(e){}if(cb)setTimeout(function(){cb(id);},0);return Promise.resolve(id);}
 function sendMessage(msg,callback){
  if(msg&&msg.type==='PLAY_ALERT'){var p=Promise.resolve({ok:false,error:'صدای هشدار در این دستگاه در دسترس نیست'});try{if(window.SodanaAndroid&&SodanaAndroid.playAlert){SodanaAndroid.playAlert();p=Promise.resolve({ok:true});}}catch(e){p=Promise.resolve({ok:false,error:String(e)});}if(callback)p.then(callback);return p;}
  if(msg&&msg.type==='TEST_NOTIFICATION'){var id='tsw-test-'+Date.now();nativeNotify(id,{title:'آزمایش هشدار تصویری',message:'اعلان آزمایشی SODANA'},function(){});var q=Promise.resolve({ok:true,id:id});if(callback)q.then(callback);return q;}
