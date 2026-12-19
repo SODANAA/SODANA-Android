@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.ViewGroup;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -24,6 +25,7 @@ public class MainActivity extends Activity {
   webView=new WebView(this);
   webView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
   webView.getSettings().setJavaScriptEnabled(true);
+  webView.addJavascriptInterface(new AndroidBridge(),"SodanaAndroid");
   webView.getSettings().setDomStorageEnabled(true);
   webView.getSettings().setAllowFileAccess(true);
   webView.getSettings().setMediaPlaybackRequiresUserGesture(true);
@@ -49,6 +51,14 @@ public class MainActivity extends Activity {
   });
   setContentView(webView);
   if(state==null)webView.loadUrl(HOME_URL);else{webView.restoreState(state);if(webView.getUrl()==null)webView.loadUrl(HOME_URL);}
+ }
+ private class AndroidBridge {
+  @JavascriptInterface public void openTsetmc(final String token){
+   pendingFilterToken=(token==null?"":token.replaceAll("[^A-Za-z0-9_\\-]",""));
+   runOnUiThread(new Runnable(){ public void run(){
+    webView.loadUrl("https://old.tsetmc.com/Loader.aspx?ParTree=15131F");
+   }});
+  }
  }
  private boolean handleNavigation(Uri uri){
   String scheme=uri.getScheme(),host=uri.getHost();
