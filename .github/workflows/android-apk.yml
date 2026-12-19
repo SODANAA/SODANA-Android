@@ -43,7 +43,9 @@ jobs:
           "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
           unzip -l "$APK" | grep -q "assets/sodana/index.html"
-          unzip -l "$APK" | grep -q "assets/sodana/monitor.js"
+          unzip -l "$APK" | grep -q "assets/sodana/extension/runtime.js"
+          unzip -l "$APK" | grep -q "assets/sodana/extension/background.js"
+          unzip -l "$APK" | grep -q "assets/sodana/extension/content.js"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
