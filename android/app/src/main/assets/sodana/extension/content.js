@@ -209,6 +209,12 @@ function instrumentCodeFromElement(el) {
   for (const node of nodes) {
     const attrs = [];
     if (node.href) attrs.push(node.href);
+    if (node.id) attrs.push(node.id);
+    if (node.getAttribute) {
+      ["data-inscode","data-ins-code","data-instrument-id","data-id"].forEach(k => {
+        const v = node.getAttribute(k); if (v) attrs.push(v);
+      });
+    }
     for (const attr of [...(node.attributes || [])]) attrs.push(attr.value || "");
     for (const value of attrs) {
       for (const pattern of patterns) {
@@ -270,40 +276,100 @@ function hasWatchlistHeader(table) {
   return /نماد/.test(text) && (/نام/.test(text) || /آخرین|قیمت|ارزش|حجم/.test(text));
 }
 function extractSnapshot() {
-  const docs = pageDocuments(), rows = [], visibleTables = [], knownScopes = [];
+  const docs = pageDocuments();
+  const byCode = new Map(), byName = new Map();
+  const visibleTables = [], knownScopes = [], mainSurfaces = [];
+  let totalRows = 0, totalMainRows = 0, totalSymbolCells = 0, totalInstLinks = 0;
+
   docs.forEach(doc => {
-    rows.push(...[...doc.querySelectorAll("tr,[role='row'],#main > div[id]")].filter(visible));
+    const rows = [...doc.querySelectorAll("tr,[role='row'],#main > div[id]")].filter(visible);
+    totalRows += rows.length;
+    totalMainRows += doc.querySelectorAll("#main > div[id]").length;
+    totalSymbolCells += doc.querySelectorAll("#main .t0c.t0c1").length;
+    totalInstLinks += doc.querySelectorAll("#main a.inst,.inst").length;
     visibleTables.push(...[...doc.querySelectorAll("table")].filter(visible));
     knownScopes.push(...[...doc.querySelectorAll("[id*='MarketWatch'],[id*='Filter'],[class*='MarketWatch'],[id*='FilterResult'],[class*='FilterResult']")].filter(visible));
+    mainSurfaces.push(...[...doc.querySelectorAll("#main")].filter(visible));
+
+    rows.forEach(row => {
+      const code = instrumentCodeFromElement(row);
+      const table = row.closest("table");
+      if (!code && table && !hasWatchlistHeader(table)) return;
+      const name = symbolNameFromRow(row);
+      if (!name) return;
+      const key = normalizeSymbolText(name);
+      if (code) {
+        byCode.set(code, { key: code, insCode: code, name });
+        byName.delete(key);
+      } else if (![...byCode.values()].some(item => normalizeSymbolText(item.name) === key)) {
+        byName.set(key, { key, insCode: "", name });
+      }
+    });
   });
-  const byCode = new Map(), byName = new Map();
-  for (const row of rows) {
-    const code = instrumentCodeFromElement(row), table = row.closest("table");
-    if (!code && table && !hasWatchlistHeader(table)) continue;
-    const name = symbolNameFromRow(row);
-    if (!name) continue;
-    const normalized = normalizeSymbolText(name);
-    if (code) {
-      byCode.set(code, { key: code, insCode: code, name });
-      byName.delete(normalized);
-    } else if (![...byCode.values()].some(item => normalizeSymbolText(item.name) === normalized)) {
-      byName.set(normalized, { key: normalized, insCode: "", name });
-    }
+
+  // TSETMC legacy MarketWatch may expose tickers only as .t0c.t0c1 cells.
+  // Search these cells whenever the general row pass found no symbols.
+  if (!byCode.size && !byName.size) {
+    docs.forEach(doc => {
+      [...doc.querySelectorAll("#main .t0c.t0c1")].filter(visible).forEach(cell => {
+        const code = instrumentCodeFromElement(cell);
+        let name = symbolNameFromRow(cell);
+        if (!name) {
+          const link = cell.querySelector("a.inst,a,[onclick]");
+          if (link) name = cleanSymbolCandidate(link.innerText || link.textContent || link.getAttribute("title"));
+        }
+        if (!name && cell.parentElement) name = symbolNameFromRow(cell.parentElement);
+        if (!name) return;
+        const key = normalizeSymbolText(name);
+        if (code) byCode.set(code, { key: code, insCode: code, name });
+        else byName.set(key, { key, insCode: "", name });
+      });
+    });
   }
+
   const found = [...byCode.values(), ...byName.values()];
   if (found.length) {
-    return { valid: true, rows: found, reason: `خواندن ${found.length} نماد؛ ${byCode.size} شناسه مستقیم و ${byName.size} مورد نیازمند جست‌وجوی شناسه` };
+    const unique = new Map();
+    found.forEach(item => {
+      const key = normalizeSymbolText(item.name);
+      const previous = unique.get(key);
+      if (!previous || (item.insCode && !previous.insCode)) unique.set(key, item);
+    });
+    const rows = [...unique.values()];
+    return {
+      valid: true,
+      rows,
+      reason: `خواندن ${rows.length} نماد؛ ${byCode.size} شناسه مستقیم و ${byName.size} مورد نیازمند جست‌وجوی شناسه`
+    };
   }
+
   const watchlistTable = visibleTables.find(hasWatchlistHeader);
-  const hasKnownWatchlist = Boolean(watchlistTable) || knownScopes.length > 0;
+  const mainWatchlists = mainSurfaces.filter(el => {
+    const text = norm(el.innerText || el.textContent);
+    return /نماد/.test(text) && (/نام/.test(text) || /آخرین|قیمت|ارزش|حجم/.test(text));
+  });
+  const hasKnownWatchlist = Boolean(watchlistTable || mainWatchlists.length || knownScopes.length);
   if (hasKnownWatchlist) {
-    const emptyScopes = [watchlistTable, ...knownScopes].filter((el, index, all) => el && visible(el) && all.indexOf(el) === index);
+    const scopes = [watchlistTable, ...knownScopes, ...mainWatchlists]
+      .filter((el, index, all) => el && visible(el) && all.indexOf(el) === index);
     const emptyPattern = /(?:موردی\s+یافت\s+نشد|رکوردی\s+وجود\s+ندارد|نتیجه(?:‌|\s)*ای\s+یافت\s+نشد|هیچ\s+نمادی\s+(?:وجود\s+ندارد|یافت\s+نشد))/i;
-    const explicitEmpty = emptyScopes.some(scope => emptyPattern.test(norm(scope.innerText || scope.textContent || "")));
-    if (explicitEmpty) return { valid: true, rows: [], emptyConfirmed: true, reason: "پیام بدون نتیجه در محدوده دیده‌بان دیده شد؛ برای تأیید چندباره بررسی می‌شود" };
-    return { valid: false, rows: [], reason: "جدول خالی یا در حال بارگذاری است؛ برای جلوگیری از خروج اشتباه این نوبت نادیده گرفته شد" };
+    if (scopes.some(scope => emptyPattern.test(norm(scope.innerText || scope.textContent || "")))) {
+      return { valid: true, rows: [], emptyConfirmed: true, reason: "پیام بدون نتیجه در محدوده دیده‌بان دیده شد" };
+    }
+    const emptyTable = watchlistTable &&
+      [...watchlistTable.querySelectorAll("tr")].some(tr => tr.querySelector("th")) &&
+      [...watchlistTable.querySelectorAll("tbody tr")].filter(visible).length === 0;
+    const emptyMain = mainWatchlists.some(main =>
+      main.querySelectorAll("#main > div[id]").length === 0 &&
+      ![...main.querySelectorAll(".t0c.t0c1")].some(visible)
+    );
+    if (emptyTable || emptyMain) {
+      return { valid: true, rows: [], emptyConfirmed: true, reason: "جدول دیده‌بان آماده است اما این فیلتر خروجی ندارد" };
+    }
   }
-  return { valid: false, rows: [], reason: "ردیف معتبر دیده‌بان پیدا نشد؛ برای جلوگیری از هشدار اشتباه این نوبت نادیده گرفته شد" };
+
+  const diagnostic = ` [سندها=${docs.length}، ردیف‌ها=${totalRows}، ردیف‌های #main=${totalMainRows}، سلول‌های نماد=${totalSymbolCells}، لینک‌های .inst=${totalInstLinks}، محدوده‌های #main=${mainSurfaces.length}]`;
+  return { valid: false, rows: [], reason: "ردیف معتبر دیده‌بان پیدا نشد یا جدول هنوز به‌روزرسانی نشده است" + diagnostic };
 }
 function sendSnapshot(snapshot) {
   if (!monitor || !snapshot.valid) {
@@ -355,7 +421,7 @@ function ensureMultiDashboard() {
   root.dir = "rtl";
   root.innerHTML = `
     <style>
-      #tsw-multi-dashboard{position:fixed;z-index:2147483000;left:12px;bottom:12px;width:360px;height:min(520px,85vh);min-width:260px;min-height:180px;max-width:calc(100vw - 24px);max-height:85vh;resize:none;overflow:hidden;background:#080a0e;color:#fff;border:1px solid #39424f;border-radius:10px;box-shadow:0 5px 24px #0009;font:13px Tahoma,Arial,sans-serif;display:flex;flex-direction:column}
+      #tsw-multi-dashboard{position:fixed;z-index:2147483647;left:12px;bottom:12px;width:360px;height:min(520px,85vh);min-width:260px;min-height:180px;max-width:calc(100vw - 24px);max-height:85vh;resize:none;overflow:hidden;background:#080a0e;color:#fff;border:1px solid #39424f;border-radius:10px;box-shadow:0 5px 24px #0009;font:13px Tahoma,Arial,sans-serif;display:flex;flex-direction:column}
       #tsw-multi-dashboard *{box-sizing:border-box;color:#fff}
       #tsw-multi-dashboard .tsw-head{display:flex;align-items:center;justify-content:space-between;padding:9px 11px;background:#151b25;color:#fff;font-weight:bold;flex:0 0 auto;cursor:grab;user-select:none;touch-action:none;border-bottom:1px solid #3c4656}
       #tsw-multi-dashboard .tsw-head:active{cursor:grabbing}
@@ -748,19 +814,17 @@ async function runMultiCycle() {
         if (executionError) {
           const message = executionError && executionError.message
             ? executionError.message : String(executionError);
-          // TSETMC may close the editor immediately after saving. In that case
-          // the old generic waitFor timeout is stale; read the actual watchlist
-          // before deciding that this filter failed.
-          if (message === "پنجره فیلترنویسی در زمان مناسب باز نشد.") {
-            renderMultiSheet(filter, null, "فیلتر ثبت شده؛ در حال بررسی خروجی دیده‌بان...");
-            const recovered = await waitForStableSnapshot(12000);
-            if (recovered.valid) {
-              sendSnapshotFor(filter, recovered);
-              renderMultiSheet(filter, null, "خروجی ثبت‌شده با موفقیت به پنل منتقل شد.");
-              continue;
-            }
+          // A successful TSETMC registration can close the editor before the
+          // automation's final wait completes. Trust the visible watchlist and
+          // attempt snapshot recovery for every execution error.
+          renderMultiSheet(filter, null, "در حال خواندن خروجی واقعی دیده‌بان...");
+          const recovered = await waitForStableSnapshot(25000);
+          if (recovered.valid) {
+            sendSnapshotFor(filter, recovered);
+            renderMultiSheet(filter, null, "خروجی دیده‌بان دریافت و در پنل نمایش داده شد.");
+            continue;
           }
-          throw executionError;
+          throw new Error(message + " | بازیابی خروجی: " + (recovered.reason || "خروجی معتبر پیدا نشد"));
         }
 
         renderMultiSheet(filter, null, "فیلتر اجرا شد؛ در انتظار به‌روزرسانی خروجی دیده‌بان...");
