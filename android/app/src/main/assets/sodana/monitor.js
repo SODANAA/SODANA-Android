@@ -464,7 +464,8 @@
     el.focus();
     var view = el.ownerDocument && el.ownerDocument.defaultView || window;
     var proto = el.tagName === 'TEXTAREA' ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype;
-    var setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+    var setter = descriptor && descriptor.set;
     if (setter) setter.call(el, value); else el.value = value;
     var EventCtor = view.Event || Event;
     el.dispatchEvent(new EventCtor('input', { bubbles: true }));
