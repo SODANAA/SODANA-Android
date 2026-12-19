@@ -133,14 +133,21 @@ async function executeFilter(name, code) {
     if (!editor && !existing) {
       const addButton = findVisibleInPage("#FilterIndex > .awesome.black,[id*='FilterIndex'] .awesome.black");
       if (!addButton) throw new Error("دکمه افزودن فیلتر جدید در فهرست TSETMC پیدا نشد.");
+      const beforeList = filterList();
+      const beforeItems = new Set(beforeList ? [...beforeList.querySelectorAll("div,a,li")] : []);
       click(addButton);
 
-      // On the Android WebView the add action can create the folder first;
-      // the code editor is shown only after selecting that new folder.
+      // Some TSETMC builds create a new folder row first and reveal its editor
+      // only after that row is selected. Detect the newly inserted row instead
+      // of assuming the textarea appears immediately after the plus click.
       editor = await waitFor(findEditor, 4000).catch(() => null);
       if (!editor) {
         const refreshedList = filterList();
-        const created = refreshedList && findSavedFilter(refreshedList, name);
+        const newItems = refreshedList
+          ? [...refreshedList.querySelectorAll("div,a,li")].filter(el => visible(el) && !beforeItems.has(el))
+          : [];
+        const leafItems = newItems.filter(el => ![...el.children].some(child => newItems.includes(child)));
+        const created = leafItems[leafItems.length - 1] || newItems[newItems.length - 1];
         if (created) {
           click(created);
           editor = await waitFor(findEditor, 30000).catch(() => null);
