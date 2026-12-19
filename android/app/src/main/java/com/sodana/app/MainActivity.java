@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
    }});
   }
   @JavascriptInterface public void openUrl(final String url){
-   runOnUiThread(new Runnable(){public void run(){try{Uri u=Uri.parse(url);if(isTsetmcHost(u.getHost()))webView.loadUrl(url);else startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}}});
+   runOnUiThread(new Runnable(){public void run(){try{Uri u=Uri.parse(url);startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}}});
   }
   @JavascriptInterface public void stopMonitoring(){
    runOnUiThread(new Runnable(){public void run(){
