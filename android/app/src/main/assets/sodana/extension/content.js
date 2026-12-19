@@ -1,0 +1,771 @@
+// TSETMC Smart Watch - robust legacy watchlist reader
+let monitor = null;
+let timer = null;
+let lastScanState = "در انتظار دریافت خروجی دیده‌بان";
+let lastScanAt = 0;
+let multiFilters = [];
+let multiRunning = false;
+let multiCycleTimer = null;
+let multiBusy = false;
+
+const normalizeSymbolText = value => String(value || "").normalize("NFKC")
+  .replace(/[\u200c\u200d\u200e\u200f\uFEFF]/g, "")
+  .replace(/[\u064B-\u065F\u0670ـ]/g, "")
+  .replace(/[يى]/g, "ی").replace(/ك/g, "ک")
+  .replace(/\s+/g, " ").trim();
+const norm = s => (s || "").replace(/\s+/g, " ").trim();
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function visible(el) {
+  if (!el) return false;
+  const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+  return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
+}
+function click(el) {
+  if (!el) throw new Error("عنصر موردنیاز در دیده‌بان پیدا نشد.");
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+}
+function setValue(el, value) {
+  if (!el) return false;
+  el.focus();
+  const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  if (setter) setter.call(el, value); else el.value = value;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+async function waitFor(fn, timeout = 10000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    const value = fn();
+    if (value) return value;
+    await sleep(150);
+  }
+  throw new Error("پنجره فیلترنویسی در زمان مناسب باز نشد.");
+}
+function findQueryButton() {
+  return document.querySelector("#SettingsDesc a.MwQuery") ||
+    [...document.querySelectorAll("a")].find(a => /فیلتر|query/i.test((a.title || "") + " " + a.textContent));
+}
+function findSavedFilter(list, name) {
+  if (!list) return null;
+  const candidates = [...list.querySelectorAll("div,a,li")].filter(el =>
+    visible(el) && norm(el.innerText || el.textContent) === name
+  );
+  // Prefer the innermost exact-name node so a click does not trigger a parent action.
+  return candidates.find(el => ![...el.children].some(child =>
+    norm(child.innerText || child.textContent) === name
+  )) || candidates[candidates.length - 1] || null;
+}
+async function executeFilter(name, code) {
+  if (!location.hostname.includes("tsetmc.com")) throw new Error("این فرمان فقط در صفحه TSETMC اجرا می‌شود.");
+  const filterList = () => document.querySelector("#FilterIndex");
+
+  // Idempotency: if this exact filter is already present (for example after a
+  // delayed response), select it instead of creating another draft/filter.
+  let list = filterList();
+  let existing = list && findSavedFilter(list, name);
+  if (existing) {
+    click(existing);
+    await sleep(1200);
+    return { ok: true, message: "فیلتر موجود انتخاب شد؛ فیلتر جدیدی ساخته نشد." };
+  }
+
+  let editor = document.querySelector("#InputFilterCode");
+  if (!editor) {
+    const queryButton = findQueryButton();
+    if (!list && queryButton) click(queryButton);
+    list = await waitFor(filterList, 10000);
+
+    // Re-check after opening the panel: TSETMC can restore the filter list
+    // asynchronously and a retry must never add a second draft.
+    existing = findSavedFilter(list, name);
+    if (existing) {
+      click(existing);
+      await sleep(1200);
+      return { ok: true, message: "فیلتر موجود انتخاب شد؛ فیلتر جدیدی ساخته نشد." };
+    }
+
+    editor = await waitFor(() => document.querySelector("#InputFilterCode"), 1800).catch(() => null);
+    if (!editor) {
+      // This is the sole Add action. Do not retry this action in the popup or
+      // click descendant controls inside the filter list.
+      const addButton = document.querySelector("#FilterIndex > .awesome.black");
+      if (!addButton) throw new Error("دکمه افزودن فیلتر جدید در فهرست TSETMC پیدا نشد.");
+      click(addButton);
+      editor = await waitFor(() => document.querySelector("#InputFilterCode"), 10000);
+    }
+  }
+
+  const nameInput = document.querySelector("#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle");
+  if (!nameInput) throw new Error("کادر نام فیلتر پیدا نشد؛ برای جلوگیری از ساخت فیلتر بدون نام، ذخیره انجام نشد.");
+  setValue(nameInput, name);
+  if (!setValue(editor, code)) throw new Error("کادر کد فیلتر پیدا نشد.");
+  if (String(editor.value || "").trim() !== code.trim() || String(nameInput.value || "").trim() !== name.trim()) {
+    throw new Error("نام یا کد فیلتر در فرم قرار نگرفت؛ ذخیره انجام نشد.");
+  }
+
+  // Only click a positively identified Save/Confirm control. The former
+  // broad `.awesome.blue` selector could hit an unrelated blue action and
+  // leave the newly-created blank draft behind.
+  const area = document.querySelector("#FilterContent") || editor.closest("#FilterContent") || editor.parentElement;
+  const saveLabels = /^(ثبت|ذخیره|ذخیره تغییرات|تأیید|تایید|save|ok)$/i;
+  const saveButton = area && [...area.querySelectorAll("a,button,div,input")].find(el => {
+    const label = norm(el.innerText || el.textContent || el.value || el.getAttribute("title") || el.getAttribute("aria-label"));
+    return visible(el) && saveLabels.test(label);
+  });
+  if (!saveButton) throw new Error("دکمه قطعی ذخیره فیلتر پیدا نشد؛ برای جلوگیری از ایجاد فیلتر خالی، عملیات متوقف شد.");
+  click(saveButton);
+
+  list = await waitFor(filterList, 10000);
+  const match = await waitFor(() => findSavedFilter(filterList(), name), 10000);
+  click(match);
+  await sleep(1200);
+  return { ok: true, message: "فیلتر ثبت و انتخاب شد." };
+}
+
+// The legacy instrument detail page accepts the unique InsCode as `i=`.
+function instrumentCodeFromElement(el) {
+  const nodes = [el, ...el.querySelectorAll("*")];
+  const patterns = [
+    /\/instInfo\/(\d{8,25})(?:[/?#]|$)/i,
+    /(?:^|[?&#])i=(\d{8,25})(?:&|$)/i,
+    /(?:Instrument|ShowInstrument|ShowIns|SelectInstrument|Ins)(?:\s*\(\s*['"])(\d{8,25})/i,
+    /(?:insCode|InsCode|inscode|instrumentCode|InstrumentCode|instrumentId|InstrumentId|InstrumentID|insId|InsID)\s*[:=]\s*['"]?(\d{8,25})/i,
+    /(?:data-inscode|data-ins-code|data-instrument-id|data-id)\s*=\s*['"](\d{8,25})['"]/i
+  ];
+  for (const node of nodes) {
+    const attrs = [];
+    if (node.href) attrs.push(node.href);
+    for (const attr of [...(node.attributes || [])]) attrs.push(attr.value || "");
+    for (const value of attrs) {
+      for (const pattern of patterns) {
+        const match = String(value).match(pattern);
+        if (match && /^\d{8,25}$/.test(match[1])) return match[1];
+      }
+    }
+  }
+  return null;
+}
+function cleanSymbolCandidate(value) {
+  const text = norm(value).replace(/[\u200c\u200f\u200e]/g, "");
+  if (!text || text.length > 35 || !/[آ-یA-Za-z]/.test(text)) return null;
+  if (/^(نماد|نام|نام شرکت|بازار|گروه صنعت|صنعت|وضعیت|مشاهده|جزئیات|خرید|فروش)$/i.test(text)) return null;
+  if (/^(بورس|فرابورس|پایه|بازار اول|بازار دوم)$/.test(text)) return null;
+  if (/^[\d٠-٩۰-۹,.٪%:+-]+$/.test(text)) return null;
+  return text;
+}
+function symbolNameFromRow(row) {
+  const codedNodes = [...row.querySelectorAll("a,[onclick],[data-inscode],[data-ins-code]")];
+  for (const node of codedNodes) {
+    if (instrumentCodeFromElement(node)) {
+      const t = cleanSymbolCandidate(node.innerText || node.textContent || node.getAttribute("title"));
+      if (t) return t;
+    }
+  }
+
+  const cells = [...row.querySelectorAll("td,[role='cell'],.t0c")].filter(visible);
+  if (!cells.length) return null;
+
+  // Prefer the column explicitly labelled as the ticker/symbol instead of guessing
+  // from the shortest text cell (which can be a market label or another field).
+  const table = row.closest("table");
+  if (table) {
+    const headerRow = [...table.querySelectorAll("tr")].find(tr => tr.querySelector("th"));
+    if (headerRow) {
+      const headers = [...headerRow.querySelectorAll("th")].map(th => norm(th.innerText || th.textContent));
+      const symbolIndex = headers.findIndex(h => /^(نماد|کد نماد|symbol|ticker)$/i.test(h));
+      if (symbolIndex >= 0 && cells[symbolIndex]) {
+        const candidate = cleanSymbolCandidate(cells[symbolIndex].innerText || cells[symbolIndex].textContent);
+        if (candidate) return candidate;
+      }
+    }
+  }
+  const dataTitleCell = cells.find(cell => /^(نماد|symbol|ticker)$/i.test(
+    cell.getAttribute("data-title") || cell.getAttribute("aria-label") || ""));
+  if (dataTitleCell) {
+    const candidate = cleanSymbolCandidate(dataTitleCell.innerText || dataTitleCell.textContent);
+    if (candidate) return candidate;
+  }
+
+  const candidates = cells.map(cell => cleanSymbolCandidate(cell.innerText || cell.textContent)).filter(Boolean);
+  // A typical ticker is a compact Latin/Persian token. Avoid multiword company names.
+  const compact = candidates.filter(t => !/\s/.test(t) && t.length <= 16);
+  return compact.length ? compact.sort((a, b) => a.length - b.length)[0] : null;
+}
+function hasWatchlistHeader(table) {
+  const text = norm(table.innerText || table.textContent);
+  return /نماد/.test(text) && (/نام/.test(text) || /آخرین|قیمت|ارزش|حجم/.test(text));
+}
+function extractSnapshot() {
+  // TSETMC MarketWatch uses div-based rows inside #main (each row has a
+  // numeric id and .t0c cells), while other layouts may use table/ARIA rows.
+  // Include both structures so the monitor does not silently read zero rows.
+  const rows = [...document.querySelectorAll("tr,[role='row'],#main > div[id]")].filter(visible);
+  const byCode = new Map();
+  const byName = new Map();
+  const visibleTables = [...document.querySelectorAll("table")].filter(visible);
+
+  for (const row of rows) {
+    const code = instrumentCodeFromElement(row);
+    const table = row.closest("table");
+    // Ignore unrelated page tables, but retain rows that carry a real InsCode.
+    if (!code && table && !hasWatchlistHeader(table)) continue;
+
+    const name = symbolNameFromRow(row);
+    if (!name) continue;
+    const normalized = normalizeSymbolText(name);
+    if (code) {
+      byCode.set(code, { key: code, insCode: code, name });
+      // If the same ticker also appeared in a text-only row, the coded row wins.
+      byName.delete(normalized);
+    } else if (![...byCode.values()].some(item =>
+      normalizeSymbolText(item.name) === normalized
+    )) {
+      byName.set(normalized, { key: normalized, insCode: "", name });
+    }
+  }
+
+  // IMPORTANT: mix directly coded rows with text-only rows. Older logic returned
+  // immediately when it found even one coded row, silently dropping every other
+  // ticker and preventing the API resolver from finding those missing InsCodes.
+  const found = [...byCode.values(), ...byName.values()];
+  if (found.length) {
+    const direct = byCode.size;
+    const needsLookup = byName.size;
+    return {
+      valid: true,
+      rows: found,
+      reason: `خواندن ${found.length} نماد؛ ${direct} شناسه مستقیم و ${needsLookup} مورد نیازمند جست‌وجوی شناسه`
+    };
+  }
+
+  const watchlistTable = visibleTables.find(hasWatchlistHeader);
+  const hasKnownWatchlist = Boolean(watchlistTable) ||
+    [...document.querySelectorAll("[id*='MarketWatch'],[id*='Filter'],[class*='MarketWatch']")].some(visible);
+  if (hasKnownWatchlist) {
+    // An empty DOM is not proof that the filter returned zero symbols. TSETMC
+    // may be loading, temporarily blank, or have failed to refresh its table.
+    // Never inspect the whole document for an empty-result phrase: an unrelated
+    // panel elsewhere on TSETMC could otherwise be mistaken for this filter.
+    const emptyScopes = [
+      watchlistTable,
+      ...document.querySelectorAll("[id*='MarketWatch'],[id*='FilterResult'],[class*='MarketWatch'],[class*='FilterResult']")
+    ].filter((el, index, all) => el && visible(el) && all.indexOf(el) === index);
+    const emptyPattern = /(?:موردی\s+یافت\s+نشد|رکوردی\s+وجود\s+ندارد|نتیجه(?:‌|\s)*ای\s+یافت\s+نشد|هیچ\s+نمادی\s+(?:وجود\s+ندارد|یافت\s+نشد))/i;
+    const explicitEmpty = emptyScopes.some(scope => emptyPattern.test(norm(scope.innerText || scope.textContent || "")));
+    if (explicitEmpty) {
+      return { valid: true, rows: [], emptyConfirmed: true, reason: "پیام بدون نتیجه در محدوده دیده‌بان دیده شد؛ برای تأیید چندباره بررسی می‌شود" };
+    }
+    return { valid: false, rows: [], reason: "جدول خالی یا در حال بارگذاری است؛ برای جلوگیری از خروج اشتباه این نوبت نادیده گرفته شد" };
+  }
+  return { valid: false, rows: [], reason: "ردیف معتبر دیده‌بان پیدا نشد؛ برای جلوگیری از هشدار اشتباه این نوبت نادیده گرفته شد" };
+}
+function sendSnapshot(snapshot) {
+  if (!monitor || !snapshot.valid) {
+    lastScanState = snapshot.reason;
+    return;
+  }
+  lastScanState = snapshot.reason;
+  chrome.runtime.sendMessage({
+    type: "WATCHLIST_SNAPSHOT",
+    filterId: monitor.filterId,
+    filterName: monitor.filterName,
+    valid: true,
+    rows: snapshot.rows,
+    emptyConfirmed: snapshot.emptyConfirmed === true,
+    observedAt: Date.now()
+  }).catch(() => {});
+}
+function scan() {
+  if (!monitor) return;
+  const now = Date.now();
+  // Avoid double-counting the same DOM state when the 10-second page timer and
+  // the background alarm fallback happen close together.
+  if (now - lastScanAt < 7000) return;
+  lastScanAt = now;
+  sendSnapshot(extractSnapshot());
+}
+function start(msg) {
+  monitor = { filterId: msg.filterId, filterName: msg.filterName };
+  if (timer) clearInterval(timer);
+  lastScanAt = 0;
+  scan();
+  timer = setInterval(scan, 10000);
+  chrome.runtime.sendMessage({ type: "MONITOR_STARTED", filterId: msg.filterId }).catch(() => {});
+}
+
+
+// Multi-filter live sheets: keep one independent, vertically stacked result
+// panel per filter. The TSETMC watchlist remains the source of truth; each
+// cycle refreshes only the corresponding sheet and leaves other sheets visible.
+let multiDashboard = null;
+const multiSheetState = new Map();
+
+function ensureMultiDashboard() {
+  if (multiDashboard && multiDashboard.isConnected) return multiDashboard;
+  const old = document.getElementById("tsw-multi-dashboard");
+  if (old) old.remove();
+  const root = document.createElement("section");
+  root.id = "tsw-multi-dashboard";
+  root.dir = "rtl";
+  root.innerHTML = `
+    <style>
+      #tsw-multi-dashboard{position:fixed;z-index:2147483000;left:12px;bottom:12px;width:360px;height:min(520px,85vh);min-width:260px;min-height:180px;max-width:calc(100vw - 24px);max-height:85vh;resize:none;overflow:hidden;background:#080a0e;color:#fff;border:1px solid #39424f;border-radius:10px;box-shadow:0 5px 24px #0009;font:13px Tahoma,Arial,sans-serif;display:flex;flex-direction:column}
+      #tsw-multi-dashboard *{box-sizing:border-box;color:#fff}
+      #tsw-multi-dashboard .tsw-head{display:flex;align-items:center;justify-content:space-between;padding:9px 11px;background:#151b25;color:#fff;font-weight:bold;flex:0 0 auto;cursor:grab;user-select:none;touch-action:none;border-bottom:1px solid #3c4656}
+      #tsw-multi-dashboard .tsw-head:active{cursor:grabbing}
+      #tsw-multi-dashboard .tsw-head button{cursor:pointer;touch-action:auto;color:#fff;background:#303b4b;border:1px solid #566477}
+      #tsw-multi-dashboard .tsw-head button{border-radius:5px;padding:3px 8px;cursor:pointer}
+      #tsw-multi-dashboard .tsw-body{overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:10px;min-height:0;background:#080a0e}
+      #tsw-multi-dashboard .tsw-sheet{background:#171d28;border:1px solid #354153;border-radius:7px;overflow:visible;flex:0 0 auto;min-width:0;color:#fff}
+      /* Odd filters: soft lavender blue */
+      #tsw-multi-dashboard .tsw-sheet:nth-child(odd){background:#F1EFFB;border-color:#C9C4E8;color:#4D4A68}
+      #tsw-multi-dashboard .tsw-sheet:nth-child(odd) .tsw-sheet-head{background:#E5E3F7;color:#514D78}
+      #tsw-multi-dashboard .tsw-sheet:nth-child(odd) .tsw-symbol{background:#EFEDFA;border:1px solid #D2CEEF;color:#393454;font-weight:800}
+      #tsw-multi-dashboard .tsw-sheet:nth-child(odd) .tsw-name,
+      #tsw-multi-dashboard .tsw-sheet:nth-child(odd) .tsw-count,
+      #tsw-multi-dashboard .tsw-sheet:nth-child(odd) .tsw-meta,
+      #tsw-multi-dashboard .tsw-sheet:nth-child(odd) .tsw-empty{color:#514D78}
+      /* Even filters: soft pistachio green */
+      #tsw-multi-dashboard .tsw-sheet:nth-child(even){background:#F3F6E9;border-color:#D1DDB8;color:#53634A}
+      #tsw-multi-dashboard .tsw-sheet:nth-child(even) .tsw-sheet-head{background:#EAF3D9;color:#536A45}
+      #tsw-multi-dashboard .tsw-sheet:nth-child(even) .tsw-symbol{background:#F0F5E6;border:1px solid #D8E5C5;color:#3F542F;font-weight:800}
+      #tsw-multi-dashboard .tsw-sheet:nth-child(even) .tsw-name,
+      #tsw-multi-dashboard .tsw-sheet:nth-child(even) .tsw-count,
+      #tsw-multi-dashboard .tsw-sheet:nth-child(even) .tsw-meta,
+      #tsw-multi-dashboard .tsw-sheet:nth-child(even) .tsw-empty{color:#536A45}
+      #tsw-multi-dashboard .tsw-sheet-head{padding:8px 10px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:5px;font-weight:bold;line-height:1.6;border-radius:6px 6px 0 0}
+      #tsw-multi-dashboard .tsw-name{display:block;overflow-wrap:anywhere;color:#fff}
+      #tsw-multi-dashboard .tsw-count{display:block;color:#fff;font-size:12px}
+      #tsw-multi-dashboard .tsw-meta{padding:5px 10px;color:#fff;font-size:11px;line-height:1.6;border-bottom:1px solid #ffffff26;overflow-wrap:anywhere}
+      #tsw-multi-dashboard .tsw-symbols{padding:8px 10px;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:34px;height:auto}
+      #tsw-multi-dashboard .tsw-symbol{display:block;width:100%;min-height:36px;padding:8px 11px;text-align:right;white-space:normal;overflow-wrap:anywhere;border-radius:5px;font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.7;font-weight:800;color:#393454;cursor:pointer;flex:0 0 auto}
+      #tsw-multi-dashboard .tsw-sheet:nth-child(odd) .tsw-symbol:hover{background:#DCD9F2;border-color:#B8B1E2}
+      #tsw-multi-dashboard .tsw-sheet:nth-child(even) .tsw-symbol:hover{background:#E2ECCF;border-color:#C3D5A5}
+      #tsw-multi-dashboard .tsw-symbol:focus{outline:2px solid #fff;outline-offset:1px}
+      #tsw-multi-dashboard .tsw-empty{padding:8px 9px;color:#fff}
+      #tsw-multi-dashboard.tsw-collapsed .tsw-body{display:none}
+      #tsw-multi-dashboard .tsw-resize-handle{position:absolute;z-index:20;touch-action:none;user-select:none;background:transparent}
+      #tsw-multi-dashboard .tsw-resize-n,#tsw-multi-dashboard .tsw-resize-s{left:10px;right:10px;height:8px;cursor:ns-resize}
+      #tsw-multi-dashboard .tsw-resize-n{top:-3px}#tsw-multi-dashboard .tsw-resize-s{bottom:-3px}
+      #tsw-multi-dashboard .tsw-resize-e,#tsw-multi-dashboard .tsw-resize-w{top:10px;bottom:10px;width:8px;cursor:ew-resize}
+      #tsw-multi-dashboard .tsw-resize-e{right:-3px}#tsw-multi-dashboard .tsw-resize-w{left:-3px}
+      #tsw-multi-dashboard .tsw-resize-ne,#tsw-multi-dashboard .tsw-resize-nw,#tsw-multi-dashboard .tsw-resize-se,#tsw-multi-dashboard .tsw-resize-sw{width:16px;height:16px;z-index:21}
+      #tsw-multi-dashboard .tsw-resize-ne{right:-3px;top:-3px;cursor:nesw-resize}
+      #tsw-multi-dashboard .tsw-resize-nw{left:-3px;top:-3px;cursor:nwse-resize}
+      #tsw-multi-dashboard .tsw-resize-se{right:-3px;bottom:-3px;cursor:nwse-resize}
+      #tsw-multi-dashboard .tsw-resize-sw{left:-3px;bottom:-3px;cursor:nesw-resize}
+    </style>
+    <div class="tsw-head"><span>خروجی زنده پایش فیلترها</span><span><button type="button" data-action="export-excel" title="دریافت خروجی اکسل">خروجی اکسل</button> <button type="button" data-action="collapse">−</button> <button type="button" data-action="close">×</button></span></div>
+    <div class="tsw-body"></div>
+    <div class="tsw-resize-handle tsw-resize-n" data-resize="n" title="تغییر اندازه از بالا"></div>
+    <div class="tsw-resize-handle tsw-resize-s" data-resize="s" title="تغییر اندازه از پایین"></div>
+    <div class="tsw-resize-handle tsw-resize-e" data-resize="e" title="تغییر اندازه از راست"></div>
+    <div class="tsw-resize-handle tsw-resize-w" data-resize="w" title="تغییر اندازه از چپ"></div>
+    <div class="tsw-resize-handle tsw-resize-ne" data-resize="ne" title="تغییر اندازه از گوشه بالا راست"></div>
+    <div class="tsw-resize-handle tsw-resize-nw" data-resize="nw" title="تغییر اندازه از گوشه بالا چپ"></div>
+    <div class="tsw-resize-handle tsw-resize-se" data-resize="se" title="تغییر اندازه از گوشه پایین راست"></div>
+    <div class="tsw-resize-handle tsw-resize-sw" data-resize="sw" title="تغییر اندازه از گوشه پایین چپ"></div>`;
+  // Restore dimensions and position; all four edges and four corners are draggable resize zones.
+  try {
+    const savedSize = JSON.parse(localStorage.getItem("tsw-multi-dashboard-size") || "null");
+    if (savedSize && Number.isFinite(savedSize.width) && Number.isFinite(savedSize.height)) {
+      root.style.width = `${Math.max(260, Math.round(savedSize.width))}px`;
+      root.style.height = `${Math.max(180, Math.round(savedSize.height))}px`;
+      if (Number.isFinite(savedSize.left) && Number.isFinite(savedSize.top)) {
+        root.style.left = `${Math.max(0, Math.round(savedSize.left))}px`;
+        root.style.top = `${Math.max(0, Math.round(savedSize.top))}px`;
+        root.style.right = "auto";
+        root.style.bottom = "auto";
+      }
+    }
+  } catch (_) {}
+  document.documentElement.appendChild(root);
+  const saveDashboardSize = () => {
+    const rect = root.getBoundingClientRect();
+    if (rect.width >= 260 && rect.height >= 180) {
+      try { localStorage.setItem("tsw-multi-dashboard-size", JSON.stringify({ width: Math.round(rect.width), height: Math.round(rect.height), left: Math.round(rect.left), top: Math.round(rect.top) })); } catch (_) {}
+    }
+  };
+  // Drag the floating panel by its title bar. The action buttons remain clickable.
+  const dragHandle = root.querySelector(".tsw-head");
+  dragHandle.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || event.target.closest("button")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const start = root.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    root.style.right = "auto";
+    root.style.bottom = "auto";
+    root.style.left = `${start.left}px`;
+    root.style.top = `${start.top}px`;
+    const onMove = moveEvent => {
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      const left = Math.max(0, Math.min(start.left + dx, window.innerWidth - root.offsetWidth));
+      const top = Math.max(0, Math.min(start.top + dy, window.innerHeight - root.offsetHeight));
+      root.style.left = `${left}px`;
+      root.style.top = `${top}px`;
+    };
+    const onUp = () => {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+      saveDashboardSize();
+    };
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
+  });
+
+  root.querySelectorAll(".tsw-resize-handle").forEach(handle => {
+    handle.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const direction = handle.dataset.resize || "";
+      const start = root.getBoundingClientRect();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const minWidth = 260;
+      const minHeight = 180;
+      const maxWidth = Math.max(minWidth, window.innerWidth - 16);
+      const maxHeight = Math.max(minHeight, window.innerHeight - 16);
+      root.style.right = "auto";
+      root.style.bottom = "auto";
+      root.style.left = `${start.left}px`;
+      root.style.top = `${start.top}px`;
+      const onMove = moveEvent => {
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        let left = start.left, top = start.top, width = start.width, height = start.height;
+        if (direction.includes("e")) width = Math.min(maxWidth, Math.max(minWidth, start.width + dx));
+        if (direction.includes("s")) height = Math.min(maxHeight, Math.max(minHeight, start.height + dy));
+        if (direction.includes("w")) {
+          width = Math.min(maxWidth, Math.max(minWidth, start.width - dx));
+          left = start.right - width;
+        }
+        if (direction.includes("n")) {
+          height = Math.min(maxHeight, Math.max(minHeight, start.height - dy));
+          top = start.bottom - height;
+        }
+        left = Math.max(0, Math.min(left, window.innerWidth - width));
+        top = Math.max(0, Math.min(top, window.innerHeight - height));
+        root.style.left = `${left}px`;
+        root.style.top = `${top}px`;
+        root.style.width = `${width}px`;
+        root.style.height = `${height}px`;
+      };
+      const onUp = () => {
+        document.removeEventListener("pointermove", onMove);
+        document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
+        saveDashboardSize();
+      };
+      document.addEventListener("pointermove", onMove);
+      document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
+    });
+  });
+  root.addEventListener("keyup", saveDashboardSize);
+  root.addEventListener("click", event => {
+    const action = event.target?.getAttribute("data-action");
+    if (action === "collapse") root.classList.toggle("tsw-collapsed");
+    if (action === "close") root.style.display = "none";
+    if (action === "export-excel") exportMultiDashboardToExcel();
+    const symbolButton = event.target?.closest?.(".tsw-symbol");
+    if (symbolButton) {
+      const symbolName = symbolButton.dataset.symbolName || symbolButton.textContent.trim();
+      const insCode = symbolButton.dataset.insCode || "";
+      chrome.runtime.sendMessage({ type: "OPEN_SYMBOL", symbol: { name: symbolName, insCode } }).catch(() => {});
+    }
+  });
+  multiDashboard = root;
+  return root;
+}
+async function exportMultiDashboardToExcel() {
+  const xmlEscape = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  const rows = [];
+  for (const [index, filter] of multiFilters.entries()) {
+    const state = multiSheetState.get(String(filter.id)) || {};
+    const heading = `فیلتر شماره ${new Intl.NumberFormat("fa-IR").format(index + 1)} – ${filter.name || "بدون نام"}`;
+    const isOdd = index % 2 === 0;
+    const headingStyle = isOdd ? "FilterOddHead" : "FilterEvenHead";
+    const symbolStyle = isOdd ? "FilterOddSymbol" : "FilterEvenSymbol";
+    rows.push(`<Row ss:AutoFitHeight="1"><Cell ss:StyleID="${headingStyle}"><Data ss:Type="String">${xmlEscape(heading)}</Data></Cell></Row>`);
+    const sourceSymbols = Array.isArray(state.rows) ? state.rows : [];
+    // Resolve missing InsCodes before export. Only exact unique TSETMC IDs are
+    // used for hyperlinks; unresolved/ambiguous symbols remain plain text.
+    let symbols = sourceSymbols;
+    if (sourceSymbols.length) {
+      try {
+        const result = await chrome.runtime.sendMessage({ type: "RESOLVE_EXPORT_ROWS", rows: sourceSymbols });
+        if (Array.isArray(result?.rows)) symbols = result.rows;
+      } catch (error) {
+        console.warn("Could not resolve symbol links for Excel export", error);
+      }
+    }
+    if (symbols.length) {
+      symbols.forEach(row => {
+        const name = row.name || row.insCode || "نماد";
+        const insCode = String(row.insCode || "").trim();
+        const linkAttr = /^\d{8,25}$/.test(insCode)
+          ? ` ss:HRef="https://www.tsetmc.com/instInfo/${insCode}"`
+          : "";
+        rows.push(`<Row ss:AutoFitHeight="1"><Cell ss:StyleID="${symbolStyle}"${linkAttr}><Data ss:Type="String">${xmlEscape(name)}</Data></Cell></Row>`);
+      });
+    } else {
+      rows.push(`<Row><Cell ss:StyleID="${symbolStyle}"><Data ss:Type="String">خروجی ندارد</Data></Cell></Row>`);
+    }
+    rows.push("<Row><Cell><Data ss:Type=\"String\"></Data></Cell></Row>");
+  }
+  if (!rows.length) rows.push('<Row><Cell ss:StyleID="EmptyCell"><Data ss:Type="String">فیلتری برای خروجی وجود ندارد</Data></Cell></Row>');
+
+  // Use the Persian calendar day number as the worksheet tab name (e.g. "10").
+  const dateParts = new Intl.DateTimeFormat("en-US-u-ca-persian-nu-latn", {
+    year: "numeric", month: "2-digit", day: "2-digit"
+  }).formatToParts(new Date());
+  const datePart = type => dateParts.find(part => part.type === type)?.value || "00";
+  const dayNumber = String(Number(datePart("day")));
+
+  // Excel 2003 XML (SpreadsheetML): one wide visible column, all remaining
+  // worksheet columns hidden, with the same alternating blue/green filter colors
+  // used by the floating dashboard.
+  const workbook = `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>\n` +
+    `<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" ` +
+    `xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" ` +
+    `xmlns:x="urn:schemas-microsoft-com:office:excel" ` +
+    `xmlns:o="urn:schemas-microsoft-com:office:office">` +
+    `<DocumentProperties xmlns="urn:schemas-microsoft-com:office:office"><Author>TSETMC Smart Watch</Author></DocumentProperties>` +
+    `<Styles>` +
+      `<Style ss:ID="Default" ss:Name="Normal"><Alignment ss:Vertical="Center" ss:Horizontal="Right" ss:WrapText="1"/><Font ss:FontName="Tahoma" ss:Size="11" ss:Color="#FFFFFF"/><Interior ss:Color="#171D28" ss:Pattern="Solid"/></Style>` +
+      `<Style ss:ID="FilterOddHead"><Alignment ss:Horizontal="Right" ss:Vertical="Center" ss:WrapText="1"/><Font ss:FontName="Tahoma" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#4B1D26" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#71343E"/></Borders></Style>` +
+      `<Style ss:ID="FilterOddSymbol"><Alignment ss:Horizontal="Right" ss:Vertical="Center" ss:WrapText="1"/><Font ss:FontName="Tahoma" ss:Size="11" ss:Color="#FFFFFF" ss:Underline="Single"/><Interior ss:Color="#3A171E" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#82414C"/></Borders></Style>` +
+      `<Style ss:ID="FilterEvenHead"><Alignment ss:Horizontal="Right" ss:Vertical="Center" ss:WrapText="1"/><Font ss:FontName="Tahoma" ss:Size="12" ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1C4930" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#2D6542"/></Borders></Style>` +
+      `<Style ss:ID="FilterEvenSymbol"><Alignment ss:Horizontal="Right" ss:Vertical="Center" ss:WrapText="1"/><Font ss:FontName="Tahoma" ss:Size="11" ss:Color="#FFFFFF" ss:Underline="Single"/><Interior ss:Color="#173B27" ss:Pattern="Solid"/><Borders><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#397B50"/></Borders></Style>` +
+      `<Style ss:ID="EmptyCell"><Alignment ss:Horizontal="Right" ss:Vertical="Center" ss:WrapText="1"/><Font ss:FontName="Tahoma" ss:Size="11" ss:Color="#FFFFFF"/><Interior ss:Color="#171D28" ss:Pattern="Solid"/></Style>` +
+    `</Styles>` +
+    `<ExcelWorkbook xmlns="urn:schemas-microsoft-com:office:excel"><ProtectStructure>False</ProtectStructure><ProtectWindows>False</ProtectWindows></ExcelWorkbook>` +
+    `<Worksheet ss:Name="${dayNumber}"><Table>` +
+    `<Column ss:Width="420"/><Column ss:Index="2" ss:Span="16382" ss:Width="0" ss:Hidden="1"/>` +
+    `${rows.join("")}</Table>` +
+    `<WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><Selected/></WorksheetOptions></Worksheet></Workbook>`;
+  const blob = new Blob(["\uFEFF", workbook], { type: "application/xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const stamp = `${datePart("year")}${datePart("month")}${datePart("day")}`;
+  link.href = url;
+  link.download = `${stamp}.xml`;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function renderMultiSheet(filter, snapshot, statusText) {
+  const root = ensureMultiDashboard();
+  root.style.display = "flex";
+  const body = root.querySelector(".tsw-body");
+  let sheet = [...body.children].find(el => el.dataset.filterId === String(filter.id));
+  if (!sheet) {
+    sheet = document.createElement("article");
+    sheet.className = "tsw-sheet";
+    sheet.dataset.filterId = String(filter.id);
+    sheet.innerHTML = `<div class="tsw-sheet-head"><span class="tsw-name"></span><span class="tsw-count"></span></div><div class="tsw-meta"></div><div class="tsw-symbols"></div>`;
+    body.appendChild(sheet);
+  }
+  const filterIndex = multiFilters.findIndex(item => String(item.id) === String(filter.id));
+  sheet.querySelector(".tsw-name").textContent = `فیلتر شماره ${new Intl.NumberFormat("fa-IR").format(filterIndex >= 0 ? filterIndex + 1 : 1)} – ${filter.name}`;
+  const state = multiSheetState.get(String(filter.id)) || {};
+  if (snapshot?.valid) {
+    state.rows = snapshot.rows || [];
+    state.updatedAt = Date.now();
+    state.status = snapshot.emptyConfirmed ? "پایش شد؛ نتیجه خالی تأیید شده" : "آخرین خروجی معتبر";
+    multiSheetState.set(String(filter.id), state);
+  }
+  if (statusText) state.status = statusText;
+  multiSheetState.set(String(filter.id), state);
+  const rows = state.rows || [];
+  sheet.querySelector(".tsw-count").textContent = `${new Intl.NumberFormat("fa-IR").format(rows.length)} نماد خروجی`;
+  const dateText = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString("fa-IR") : "هنوز خروجی دریافت نشده";
+  sheet.querySelector(".tsw-meta").textContent = `${state.status || "در انتظار اولین پایش"} | آخرین به‌روزرسانی: ${dateText}`;
+  const symbols = sheet.querySelector(".tsw-symbols");
+  symbols.replaceChildren();
+  if (!rows.length) {
+    const empty = document.createElement("div");
+    empty.className = "tsw-empty";
+    empty.textContent = "هنوز خروجی معتبری برای این فیلتر دریافت نشده است.";
+    symbols.appendChild(empty);
+  } else {
+    for (const row of rows) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "tsw-symbol";
+      item.textContent = row.name || row.insCode || "نماد";
+      item.dataset.symbolName = row.name || "";
+      item.dataset.insCode = row.insCode || "";
+      item.title = `باز کردن صفحه ${row.name || "نماد"} در TSETMC`;
+      symbols.appendChild(item);
+    }
+  }
+  // Keep sheet order aligned with the selected filter order.
+  const order = multiFilters.findIndex(item => item.id === filter.id);
+  if (order >= 0) {
+    const next = [...body.children].find(el => {
+      const idx = multiFilters.findIndex(item => String(item.id) === el.dataset.filterId);
+      return idx > order;
+    });
+    if (next) body.insertBefore(sheet, next);
+  }
+}
+function prepareMultiDashboard(filters) {
+  const root = ensureMultiDashboard();
+  const body = root.querySelector(".tsw-body");
+  const keep = new Set(filters.map(f => String(f.id)));
+  [...body.children].forEach(el => { if (!keep.has(el.dataset.filterId)) el.remove(); });
+  filters.forEach(filter => renderMultiSheet(filter));
+}
+
+function sendSnapshotFor(filter, snapshot) {
+  if (!snapshot.valid) return;
+  renderMultiSheet(filter, snapshot);
+  chrome.runtime.sendMessage({
+    type: "WATCHLIST_SNAPSHOT",
+    filterId: filter.id,
+    filterName: filter.name,
+    valid: true,
+    rows: snapshot.rows,
+    emptyConfirmed: snapshot.emptyConfirmed === true,
+    observedAt: Date.now()
+  }).catch(() => {});
+}
+async function runMultiCycle() {
+  if (!multiRunning || multiBusy || !multiFilters.length) return;
+  multiBusy = true;
+  try {
+    // Each saved TSETMC filter is selected in turn in the same page.
+    for (const filter of [...multiFilters]) {
+      if (!multiRunning) break;
+      if (!multiFilters.some(item => item.id === filter.id)) continue;
+      try {
+        const result = await executeFilter(filter.name, filter.code);
+        if (!result?.ok) throw new Error(result?.error || "انتخاب فیلتر ناموفق بود");
+        await sleep(350);
+        const snapshot = extractSnapshot();
+        sendSnapshotFor(filter, snapshot);
+      } catch (error) {
+        const errorText = error.message || "اجرای فیلتر ناموفق بود";
+        renderMultiSheet(filter, null, errorText);
+        chrome.runtime.sendMessage({
+          type: "MONITOR_STATUS",
+          filterId: filter.id,
+          message: errorText
+        }).catch(() => {});
+      }
+    }
+  } finally {
+    multiBusy = false;
+    if (multiRunning) {
+      clearTimeout(multiCycleTimer);
+      multiCycleTimer = setTimeout(runMultiCycle, 1000);
+    }
+  }
+}
+function startMulti(filters) {
+  multiFilters = Array.isArray(filters) ? filters.filter(f => f && f.id && f.name && f.code) : [];
+  multiRunning = multiFilters.length > 0;
+  if (!multiRunning) return false;
+  prepareMultiDashboard(multiFilters);
+  if (timer) clearInterval(timer);
+  timer = null;
+  clearTimeout(multiCycleTimer);
+  for (const filter of multiFilters) chrome.runtime.sendMessage({
+    type: "MONITOR_STARTED", filterId: filter.id
+  }).catch(() => {});
+  runMultiCycle();
+  return true;
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === "START_MULTI_MONITOR") {
+    const ok = startMulti(msg.filters);
+    sendResponse({ ok, count: multiFilters.length });
+    return true;
+  }
+  if (msg?.type === "ADD_MULTI_FILTER") {
+    const f = msg.filter;
+    if (!f?.id || !f?.name || !f?.code) {
+      sendResponse({ ok: false, error: "اطلاعات فیلتر ناقص است." });
+      return true;
+    }
+    multiFilters = multiFilters.filter(item => item.id !== f.id);
+    multiFilters.push(f);
+    prepareMultiDashboard(multiFilters);
+    if (!multiRunning) startMulti(multiFilters);
+    sendResponse({ ok: true, count: multiFilters.length });
+    return true;
+  }
+  if (msg?.type === "REMOVE_MULTI_FILTER") {
+    multiFilters = multiFilters.filter(item => item.id !== msg.filterId);
+    const removedSheet = multiDashboard?.querySelector(`[data-filter-id="${CSS.escape(String(msg.filterId))}"]`);
+    if (removedSheet) removedSheet.remove();
+    chrome.runtime.sendMessage({ type: "MONITOR_STOPPED", filterId: msg.filterId }).catch(() => {});
+    if (!multiFilters.length) {
+      multiRunning = false;
+      clearTimeout(multiCycleTimer);
+      multiCycleTimer = null;
+    }
+    sendResponse({ ok: true, count: multiFilters.length });
+    return true;
+  }
+  if (msg?.type === "STOP_MULTI_MONITOR") {
+    multiRunning = false;
+    for (const filter of multiFilters) chrome.runtime.sendMessage({
+      type: "MONITOR_STOPPED", filterId: filter.id
+    }).catch(() => {});
+    multiFilters = [];
+    clearTimeout(multiCycleTimer);
+    multiCycleTimer = null;
+    if (multiDashboard) multiDashboard.remove();
+    multiDashboard = null;
+    multiSheetState.clear();
+    sendResponse({ ok: true });
+    return true;
+  }
+  if (msg?.type === "EXECUTE_FILTER") {
+    executeFilter(msg.filterName, msg.code)
+      .then(result => sendResponse(result))
+      .catch(error => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (msg?.type === "START_MONITOR") {
+    start(msg);
+    sendResponse({ ok: true, state: lastScanState });
+    return true;
+  }
+  if (msg?.type === "STOP_MONITOR") {
+    multiRunning = false; multiFilters = []; clearTimeout(multiCycleTimer);
+    const stoppedId = monitor?.filterId;
+    monitor = null;
+    if (timer) clearInterval(timer);
+    timer = null;
+    if (stoppedId) chrome.runtime.sendMessage({ type: "MONITOR_STOPPED", filterId: stoppedId }).catch(() => {});
+    sendResponse({ ok: true });
+    return true;
+  }
+  if (msg?.type === "CAPTURE_NOW") {
+    const snapshot = extractSnapshot();
+    if (msg.filterId) monitor = { filterId: msg.filterId, filterName: msg.filterName };
+    sendResponse({ ok: snapshot.valid, rows: snapshot.rows, emptyConfirmed: snapshot.emptyConfirmed === true, reason: snapshot.reason });
+    return true;
+  }
+  if (msg?.type === "CHECK_NOW") {
+    scan();
+    sendResponse({ ok: true, state: lastScanState });
+    return true;
+  }
+});
