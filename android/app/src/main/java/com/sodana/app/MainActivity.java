@@ -147,6 +147,10 @@ public class MainActivity extends Activity {
   @JavascriptInterface public void openTsetmc(final String token){
    pendingFilterToken=token==null?"":token.replaceAll("[^A-Za-z0-9_\\-]","");
    fileChooserAllowed=false;
+   if(!pendingFilterToken.isEmpty()){
+    Intent keepAlive=new Intent(MainActivity.this,MonitorKeepAliveService.class);
+    if(Build.VERSION.SDK_INT>=26)startForegroundService(keepAlive);else startService(keepAlive);
+   }
    runOnUiThread(new Runnable(){public void run(){
     String target="https://old.tsetmc.com/Loader.aspx?ParTree=15131F";
     if(!pendingFilterToken.isEmpty())target+="#tsw="+pendingFilterToken;
@@ -158,6 +162,7 @@ public class MainActivity extends Activity {
   }
   @JavascriptInterface public void stopMonitoring(){
    runOnUiThread(new Runnable(){public void run(){
+    stopService(new Intent(MainActivity.this,MonitorKeepAliveService.class));
     webView.evaluateJavascript("try{if(window.chrome&&chrome.runtime)chrome.runtime.sendMessage({type:'STOP_MULTI_MONITOR'});}catch(e){}",null);
     handler.postDelayed(new Runnable(){public void run(){pendingFilterToken="";webView.loadUrl(HOME_URL);}},250);
    }});
