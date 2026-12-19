@@ -14,12 +14,12 @@ async function ensureOffscreen() {
 async function playSound() {
   await ensureOffscreen();
   const result = await chrome.runtime.sendMessage({ type: "PLAY_ALERT" });
-  if (result?.ok === false) throw new Error(result.error || "پخش صدا ناموفق بود");
+  if ((result && result.ok) === false) throw new Error(result.error || "پخش صدا ناموفق بود");
   return result;
 }
 async function openInstrument(target) {
   // TSETMC instInfo requires the instrument's unique numeric InsCode.
-  const insCode = String(target?.insCode || "").trim();
+  const insCode = String((target && target.insCode) || "").trim();
   const url = /^\d{8,25}$/.test(insCode)
     ? `https://www.tsetmc.com/instInfo/${insCode}`
     : `https://www.tsetmc.com/`;
@@ -62,8 +62,8 @@ chrome.notifications.onClosed.addListener(async notificationId => {
   }
 });
 async function createSymbolNotification(filter, event, symbol, at, settings) {
-  const insCode = String(symbol?.insCode || "").trim();
-  const symbolName = String(symbol?.name || "").trim();
+  const insCode = String((symbol && symbol.insCode) || "").trim();
+  const symbolName = String((symbol && symbol.name) || "").trim();
   if (!symbolName) return;
   const isEntry = event === "ENTER";
   const action = isEntry ? "🟢 ورود به فیلتر" : "🔴 خروج از فیلتر";
@@ -100,7 +100,7 @@ async function createSymbolNotification(filter, event, symbol, at, settings) {
   });
 }
 async function alertEvent(filter, event, symbols, at) {
-  const validSymbols = symbols.filter(symbol => symbol?.name);
+  const validSymbols = symbols.filter(symbol => (symbol && symbol.name));
   if (!validSymbols.length) return;
   const { settings = {} } = await chrome.storage.local.get("settings");
   const failures = [];
@@ -137,11 +137,11 @@ const loadSymbolBank = async () => {
   return symbolBankPromise;
 };
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type === "TEST_SOUND") {
-    playSound().then(() => sendResponse?.({ ok: true })).catch(error => sendResponse?.({ ok: false, error: error.message }));
+  if ((msg && msg.type) === "TEST_SOUND") {
+    playSound().then(() => sendResponse && sendResponse({ ok: true })).catch(error => sendResponse && sendResponse({ ok: false, error: error.message }));
     return true;
   }
-  if (msg?.type === "TEST_NOTIFICATION") {
+  if ((msg && msg.type) === "TEST_NOTIFICATION") {
     chrome.notifications.create(`tsw-test-${Date.now()}`, {
       type: "basic",
       iconUrl: chrome.runtime.getURL("icon.png"),
@@ -151,14 +151,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       requireInteraction: true
     }, notificationId => {
       const error = chrome.runtime.lastError;
-      sendResponse?.(error ? { ok: false, error: error.message } : { ok: true, id: notificationId });
+      sendResponse && sendResponse(error ? { ok: false, error: error.message } : { ok: true, id: notificationId });
     });
     return true;
   }
-  if (msg?.type === "OPEN_SYMBOL") {
+  if ((msg && msg.type) === "OPEN_SYMBOL") {
     (async () => {
-      const symbolName = normalizeSymbol(msg.symbol?.name);
-      let insCode = String(msg.symbol?.insCode || "").trim();
+      const symbolName = normalizeSymbol((msg.symbol && msg.symbol.name));
+      let insCode = String((msg.symbol && msg.symbol.insCode) || "").trim();
       if (!/^\d{8,25}$/.test(insCode) && symbolName) {
         try { insCode = await lookupInstrumentCode(symbolName) || ""; } catch (_) {}
       }
@@ -169,14 +169,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     })().catch(error => console.warn("Could not open TSETMC symbol", error));
     return;
   }
-  if (msg?.type === "SYMBOL_BANK_UPDATED") symbolBankPromise = null;
-  if (msg?.type === "MONITOR_STARTED" && msg.filterId) {
+  if ((msg && msg.type) === "SYMBOL_BANK_UPDATED") symbolBankPromise = null;
+  if ((msg && msg.type) === "MONITOR_STARTED" && msg.filterId) {
     chrome.alarms.create(monitorAlarmName(msg.filterId), { periodInMinutes: 0.5 });
-    sendResponse?.({ ok: true });
+    sendResponse && sendResponse({ ok: true });
   }
-  if (msg?.type === "MONITOR_STOPPED" && msg.filterId) {
+  if ((msg && msg.type) === "MONITOR_STOPPED" && msg.filterId) {
     chrome.alarms.clear(monitorAlarmName(msg.filterId));
-    sendResponse?.({ ok: true });
+    sendResponse && sendResponse({ ok: true });
   }
 });
 const normalizeSymbol = value => String(value || "").normalize("NFKC")
@@ -213,7 +213,7 @@ async function searchInstrumentApi(name) {
       }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const payload = await response.json();
-      if (!Array.isArray(payload?.instrumentSearch)) throw new Error("Invalid TSETMC search response");
+      if (!Array.isArray((payload && payload.instrumentSearch))) throw new Error("Invalid TSETMC search response");
       return payload.instrumentSearch;
     } catch (error) {
       lastError = error;
@@ -259,12 +259,12 @@ async function lookupInstrumentCode(symbolName) {
     await chrome.storage.local.set({ instrumentCodeCache: persistentCache });
     return null;
   }
-  const exact = results.filter(item => normalizeSymbol(item?.lVal18AFC) === name);
+  const exact = results.filter(item => normalizeSymbol((item && item.lVal18AFC)) === name);
   // Some TSETMC responses may expose the short ticker only in lVal30; accept
   // that fallback only when there is no exact lVal18AFC match.
-  const fullNameExact = exact.length ? [] : results.filter(item => normalizeSymbol(item?.lVal30) === name);
+  const fullNameExact = exact.length ? [] : results.filter(item => normalizeSymbol((item && item.lVal30)) === name);
   const candidates = exact.length ? exact : fullNameExact;
-  const codes = [...new Set(candidates.map(item => String(item?.insCode || "").trim())
+  const codes = [...new Set(candidates.map(item => String((item && item.insCode) || "").trim())
     .filter(code => /^\d{8,25}$/.test(code)))];
   // Never choose a fuzzy result or one of several distinct InsCodes.
   const code = codes.length === 1 ? codes[0] : null;
@@ -281,10 +281,10 @@ function resolveMonitoringRows(rows) {
   // Missing InsCodes are resolved lazily if the user clicks a notification.
   const unique = new Map();
   for (const row of rows || []) {
-    const originalName = String(row?.name || '').trim();
+    const originalName = String((row && row.name) || '').trim();
     const key = normalizeSymbol(originalName);
     if (!key) continue;
-    const insCode = String(row?.insCode || '').trim();
+    const insCode = String((row && row.insCode) || '').trim();
     const item = {
       key,
       name: originalName,
@@ -305,9 +305,9 @@ async function resolveSnapshotRows(rows) {
       const index = cursor++;
       if (index >= rows.length) return;
       const row = rows[index];
-      const name = normalizeSymbol(row?.name);
+      const name = normalizeSymbol((row && row.name));
       if (!name) continue;
-      let insCode = String(row?.insCode || "").trim();
+      let insCode = String((row && row.insCode) || "").trim();
       if (!/^\d{8,25}$/.test(insCode)) insCode = String(bank[name] || "");
       if (!/^\d{8,25}$/.test(insCode)) {
         try { insCode = await lookupInstrumentCode(name) || ""; }
@@ -349,11 +349,11 @@ const LARGE_DROP_CONFIRM_MS = 30000;
 function rowMap(rows) {
   const map = new Map();
   for (const row of rows || []) {
-    const name = String(row?.name || '').trim();
+    const name = String((row && row.name) || '').trim();
     const key = normalizeSymbol(name);
     if (!key) continue;
     const previous = map.get(key);
-    const insCode = String(row?.insCode || '').trim();
+    const insCode = String((row && row.insCode) || '').trim();
     if (!previous || (!previous.insCode && insCode)) {
       map.set(key, { key, name, insCode: /^\d{8,25}$/.test(insCode) ? insCode : '' });
     }
@@ -362,15 +362,15 @@ function rowMap(rows) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type === "RESOLVE_EXPORT_ROWS") {
+  if ((msg && msg.type) === "RESOLVE_EXPORT_ROWS") {
     // Reuse the same exact-match InsCode resolver used by live monitoring.
     // Rows without a unique verified code are returned without a hyperlink.
     resolveSnapshotRows(Array.isArray(msg.rows) ? msg.rows : [])
       .then(rows => sendResponse({ ok: true, rows }))
-      .catch(error => sendResponse({ ok: false, error: error?.message || String(error), rows: [] }));
+      .catch(error => sendResponse({ ok: false, error: (error && error.message) || String(error), rows: [] }));
     return true;
   }
-  if (msg?.type !== "WATCHLIST_SNAPSHOT") return;
+  if ((msg && msg.type) !== "WATCHLIST_SNAPSHOT") return;
   // Keep the MV3 service worker alive until the complete snapshot pipeline
   // (storage, symbol resolution, event detection and alerts) has finished.
   // Returning no async response here allowed Chrome to suspend the worker
@@ -392,7 +392,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const previous = await chrome.storage.local.get([storageKey, pendingKey, lastScanKey, signatureKey, baselineCandidateKey, rebaselineKey]);
     const hadBaseline = Array.isArray(previous[storageKey]);
     const oldMap = rowMap(previous[storageKey] || []);
-    const rawRows = msg.rows.filter(row => row?.name);
+    const rawRows = msg.rows.filter(row => (row && row.name));
 
     // Empty is a real snapshot only when the page explicitly confirms no results.
     if (!rawRows.length && msg.emptyConfirmed !== true) return;
@@ -529,11 +529,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (entries.length) stateToSave.history = [...history, ...entries].slice(-1000);
     await chrome.storage.local.set(stateToSave);
   }).then(() => {
-    try { sendResponse?.({ ok: true }); } catch (_) {}
+    try { sendResponse && sendResponse({ ok: true }); } catch (_) {}
   }).catch(error => {
     // Keep the queue alive after an individual malformed snapshot/storage error.
     console.warn("TSETMC snapshot processing failed", error);
-    try { sendResponse?.({ ok: false, error: error?.message || String(error) }); } catch (_) {}
+    try { sendResponse && sendResponse({ ok: false, error: (error && error.message) || String(error) }); } catch (_) {}
   });
   return true;
 });
@@ -541,7 +541,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // timers in an inactive tab. The normal in-page poll remains every 10 seconds.
 const monitorAlarmName = filterId => `tsetmc-monitor-${filterId}`;
 chrome.alarms.onAlarm.addListener(async alarm => {
-  if (!alarm?.name?.startsWith("tsetmc-monitor-")) return;
+  if (!(alarm && alarm.name && alarm.name.startsWith("tsetmc-monitor-"))) return;
   const filterId = alarm.name.slice("tsetmc-monitor-".length);
   const { filterTabs = {} } = await chrome.storage.local.get("filterTabs");
   const tabId = filterTabs[filterId];
