@@ -471,7 +471,7 @@ function ensureMultiDashboard() {
   });
   root.addEventListener("keyup", saveDashboardSize);
   root.addEventListener("click", event => {
-    const action = (event.target && event.target.getAttribute)("data-action");
+    const action = event.target ? event.target.getAttribute("data-action") : null;
     if (action === "collapse") root.classList.toggle("tsw-collapsed");
     if (action === "close") root.style.display = "none";
     if (action === "export-excel") exportMultiDashboardToExcel();
@@ -711,7 +711,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if ((msg && msg.type) === "REMOVE_MULTI_FILTER") {
     multiFilters = multiFilters.filter(item => item.id !== msg.filterId);
-    const removedSheet = (multiDashboard && multiDashboard.querySelector)(`[data-filter-id="${CSS.escape(String(msg.filterId))}"]`);
+    const removedSheet = multiDashboard ? multiDashboard.querySelector(`[data-filter-id="${CSS.escape(String(msg.filterId))}"]`) : null;
     if (removedSheet) removedSheet.remove();
     chrome.runtime.sendMessage({ type: "MONITOR_STOPPED", filterId: msg.filterId }).catch(() => {});
     if (!multiFilters.length) {
