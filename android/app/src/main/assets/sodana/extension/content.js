@@ -150,9 +150,6 @@ async function executeFilter(name, code) {
     // Click the new folder row, not the Add button and not an older folder.
     const rowClickTarget = newFolder.querySelector("a,button,[role='button']") || newFolder;
     rowClickTarget.click();
-    rowClickTarget.dispatchEvent(new addView.MouseEvent("click", {
-      bubbles: true, cancelable: true, view: addView
-    }));
 
     editor = await waitFor(findEditor, 20000);
   }
