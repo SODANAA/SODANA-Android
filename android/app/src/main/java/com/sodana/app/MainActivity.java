@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.ViewGroup;
+import android.view.Gravity;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.JavascriptInterface;
@@ -23,6 +24,8 @@ import android.webkit.WebSettings;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.widget.Toast;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import android.util.Log;
 import android.webkit.SslErrorHandler;
 import android.net.http.SslError;
@@ -36,6 +39,8 @@ public class MainActivity extends Activity {
  private static final String HOME_URL="file:///android_asset/sodana/index.html";
  private static final String CHANNEL_ID="sodana_alerts";
  private WebView webView;
+ private FrameLayout appFrame;
+ private Button homeButton;
  private ValueCallback<Uri[]> fileCallback;
  private String runtimeScript,contentScript,backgroundScript,pendingFilterToken,pendingExportJson;
  private boolean fileChooserAllowed=false;
@@ -47,7 +52,23 @@ public class MainActivity extends Activity {
   contentScript=readAsset("sodana/extension/content.js");
   createNotificationChannel();
   webView=new WebView(this);
-  webView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+  appFrame=new FrameLayout(this);
+  appFrame.addView(webView,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+  homeButton=new Button(this);
+  homeButton.setText("بازگشت به صفحه اصلی");
+  homeButton.setTextSize(12);
+  homeButton.setAllCaps(false);
+  homeButton.setVisibility(android.view.View.GONE);
+  FrameLayout.LayoutParams homeParams=new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT,Gravity.TOP|Gravity.START);
+  homeParams.topMargin=(int)(10*getResources().getDisplayMetrics().density);
+  homeParams.leftMargin=(int)(10*getResources().getDisplayMetrics().density);
+  appFrame.addView(homeButton,homeParams);
+  homeButton.setOnClickListener(new android.view.View.OnClickListener(){
+   @Override public void onClick(android.view.View v){
+    pendingFilterToken="";
+    webView.loadUrl(HOME_URL);
+   }
+  });
   WebSettings settings=webView.getSettings();
   settings.setJavaScriptEnabled(true);
   String userAgent=settings.getUserAgentString();
@@ -65,6 +86,7 @@ public class MainActivity extends Activity {
    @Override public void onPageFinished(WebView view,String url){
     super.onPageFinished(view,url);
     Uri pageUri=Uri.parse(url);String host=pageUri.getHost();String fragment=pageUri.getFragment();
+    if(homeButton!=null)homeButton.setVisibility(isTsetmcHost(host)?android.view.View.VISIBLE:android.view.View.GONE);
     if(fragment!=null&&fragment.startsWith("tsw="))pendingFilterToken=fragment.substring(4);
     if(isTsetmcHost(host)){
      if(runtimeScript.isEmpty()||backgroundScript.isEmpty()||contentScript.isEmpty()){
@@ -139,7 +161,7 @@ public class MainActivity extends Activity {
     catch(Exception e){fileCallback=null;callback.onReceiveValue(null);return true;}
    }
   });
-  setContentView(webView);
+  setContentView(appFrame);
   if(state==null)webView.loadUrl(HOME_URL);else{webView.restoreState(state);if(webView.getUrl()==null)webView.loadUrl(HOME_URL);}
  }
  private class AndroidBridge {
