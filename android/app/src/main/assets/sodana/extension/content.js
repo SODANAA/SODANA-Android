@@ -796,7 +796,14 @@ async function waitForStableSnapshot(timeout = 18000) {
     }
     await sleep(650);
   }
-  if (lastValid) return { valid: false, rows: [], reason: "نتیجه پس از ثبت فیلتر پایدار نشد؛ آخرین وضعیت: " + lastValid.reason };
+  // A valid visible watchlist is useful even if TSETMC keeps changing the DOM
+  // and the same signature never survives the stability window. Do not discard
+  // the latest real rows and replace them with an editor-timeout error.
+  if (lastValid) return {
+    ...lastValid,
+    valid: true,
+    reason: lastValid.reason + "؛ خروجی معتبر در پایان مهلت دریافت شد (پایداری کامل صفحه تأیید نشد)"
+  };
   return { valid: false, rows: [], reason: lastReason };
 }
 async function runMultiCycle() {
