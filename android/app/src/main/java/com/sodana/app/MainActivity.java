@@ -64,11 +64,16 @@ public class MainActivity extends Activity {
     if(fragment!=null&&fragment.startsWith("tsw="))pendingFilterToken=fragment.substring(4);
     if(isTsetmcHost(host)){
      view.evaluateJavascript("window.__tswAndroidTsetmcContext=true;",null);
-     String inject="if(!window.__sodanaExtensionLoaded){eval("+org.json.JSONObject.quote(runtimeScript)+");eval("+org.json.JSONObject.quote(backgroundScript)+");eval("+org.json.JSONObject.quote(contentScript)+");window.__sodanaExtensionLoaded=true;}";
+     String inject="(function(){"+
+      "try{if(!window.__sodanaRuntimeLoaded){eval("+org.json.JSONObject.quote(runtimeScript)+");window.__sodanaRuntimeLoaded=true;}}catch(e){window.__sodanaExtensionError='runtime: '+(e.message||e);console.error('SODANA runtime injection failed',e);}"+
+      "try{if(!window.__sodanaBackgroundLoaded){eval("+org.json.JSONObject.quote(backgroundScript)+");window.__sodanaBackgroundLoaded=true;}}catch(e){window.__sodanaExtensionError='background: '+(e.message||e);console.error('SODANA background injection failed',e);}"+
+      "try{if(!window.__sodanaContentLoaded){eval("+org.json.JSONObject.quote(contentScript)+");window.__sodanaContentLoaded=true;}}catch(e){window.__sodanaExtensionError='content: '+(e.message||e);console.error('SODANA content injection failed',e);}"+
+      "window.__sodanaExtensionLoaded=!!(window.__sodanaRuntimeLoaded&&window.__sodanaBackgroundLoaded&&window.__sodanaContentLoaded);"+
+      "})();";
      view.evaluateJavascript(inject,null);
      if(pendingFilterToken!=null&&!pendingFilterToken.isEmpty()){
       String token=pendingFilterToken;
-      String boot="(function(){try{var t="+org.json.JSONObject.quote(token)+";if(window.__sodanaBootToken===t)return;window.__sodanaBootToken=t;var b=t.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';var raw=decodeURIComponent(escape(atob(b)));var fs=JSON.parse(raw);setTimeout(function(){if(window.chrome&&chrome.runtime)chrome.runtime.sendMessage({type:'START_MULTI_MONITOR',filters:fs});},900);}catch(e){console.error('SODANA bootstrap failed',e);alert('راه‌اندازی افزونه انجام نشد: '+(e.message||e));}})();";
+      String boot="(function(){try{var t="+org.json.JSONObject.quote(token)+";if(window.__sodanaBootToken===t)return;window.__sodanaBootToken=t;var b=t.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';var raw=decodeURIComponent(escape(atob(b)));var fs=JSON.parse(raw);setTimeout(function(){if(!window.__sodanaExtensionLoaded){alert('افزونه در صفحه TSETMC بارگذاری نشد: '+(window.__sodanaExtensionError||'خطای نامشخص'));return;}if(window.chrome&&chrome.runtime)chrome.runtime.sendMessage({type:'START_MULTI_MONITOR',filters:fs}).then(function(r){if(!r||!r.ok)alert('شروع پایش انجام نشد: '+(r&&r.error||'پاسخ نامعتبر'));});else alert('پل ارتباطی افزونه در صفحه TSETMC فعال نیست.');},1300);}catch(e){console.error('SODANA bootstrap failed',e);alert('راه‌اندازی افزونه انجام نشد: '+(e.message||e));}})();";
       view.evaluateJavascript(boot,null);
      }
     }
