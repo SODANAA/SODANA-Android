@@ -153,7 +153,6 @@ public class MainActivity extends Activity {
    }
    runOnUiThread(new Runnable(){public void run(){
     String target="https://old.tsetmc.com/Loader.aspx?ParTree=15131F";
-    if(!pendingFilterToken.isEmpty())target+="#tsw="+pendingFilterToken;
     webView.loadUrl(target);
    }});
   }
