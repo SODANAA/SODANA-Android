@@ -132,7 +132,7 @@ async function executeFilter(name, code) {
     const list = await waitFor(filterList, 10000);
     const saved = await waitFor(() => findSavedFilter(filterList(), name), 10000);
     click(saved);
-    await sleep(900);
+    await sleep(350);
     return { ok: true, message: "فیلتر ثبت و انتخاب شد." };
   };
 
@@ -623,6 +623,36 @@ function ensureMultiDashboard() {
   const tools = root.querySelector(".tsw-tools");
   const openTools = () => tools.classList.add("tsw-tools-open");
   const closeTools = () => tools.classList.remove("tsw-tools-open");
+
+  // A press-and-hold anywhere on the panel reveals its toolbar, including
+  // the draggable title bar. Movement cancels the gesture so dragging remains
+  // independent; actual controls keep their normal click behavior.
+  let longPressTimer = null;
+  let longPressOrigin = null;
+  const cancelLongPress = () => {
+    if (longPressTimer !== null) clearTimeout(longPressTimer);
+    longPressTimer = null;
+    longPressOrigin = null;
+  };
+  root.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    if (event.target.closest(".tsw-tools,.tsw-head-actions button,.tsw-symbol,.tsw-resize-handle,button,a,input,textarea")) return;
+    cancelLongPress();
+    longPressOrigin = { x: event.clientX, y: event.clientY };
+    longPressTimer = setTimeout(() => {
+      openTools();
+      longPressTimer = null;
+    }, 550);
+  }, true);
+  root.addEventListener("pointermove", event => {
+    if (!longPressOrigin) return;
+    if (Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y) > 10) {
+      cancelLongPress();
+    }
+  }, true);
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(type =>
+    root.addEventListener(type, cancelLongPress, true)
+  );
   root.querySelector(".tsw-body").addEventListener("pointerup", event => {
     if (event.target.closest(".tsw-symbol,.tsw-sheet-head,button,a,input")) return;
     openTools();
@@ -856,7 +886,7 @@ function sendSnapshotFor(filter, snapshot) {
 async function waitForStableSnapshot(timeout = 5000) {
   // TSETMC refreshes the watchlist asynchronously after a filter is selected.
   // Wait before reading, then require repeated identical valid snapshots.
-  await sleep(650);
+  await sleep(275);
   const startedAt = Date.now();
   let lastSignature = null;
   let stableSince = 0;
@@ -884,7 +914,7 @@ async function waitForStableSnapshot(timeout = 5000) {
       stableSince = 0;
       stableCount = 0;
     }
-    await sleep(250);
+    await sleep(165);
   }
   // A valid visible watchlist is useful even if TSETMC keeps changing the DOM
   // and the same signature never survives the stability window. Do not discard
@@ -898,6 +928,7 @@ async function waitForStableSnapshot(timeout = 5000) {
 }
 async function runMultiCycle() {
   if (!multiRunning || multiBusy || !multiFilters.length) return;
+  const cycleStartedAt = Date.now();
   multiBusy = true;
   try {
     // Apply each enabled filter in sequence, then publish the stable TSETMC
@@ -952,9 +983,10 @@ async function runMultiCycle() {
     multiBusy = false;
     if (multiRunning) {
       clearTimeout(multiCycleTimer);
-      // Avoid repeatedly reopening the filter editor. Polling still refreshes
-      // all filters, but gives the previous TSETMC page time to settle.
-      multiCycleTimer = setTimeout(runMultiCycle, 30000);
+      // Schedule the next cycle against a 10-second start-to-start target,
+      // rather than waiting an additional 30 seconds after all filters finish.
+      const elapsed = Date.now() - cycleStartedAt;
+      multiCycleTimer = setTimeout(runMultiCycle, Math.max(0, 10000 - elapsed));
     }
   }
 }
