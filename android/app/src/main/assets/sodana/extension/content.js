@@ -1089,4 +1089,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 });
-// Android keep pending filter cards visible; hide only confirmed-empty results; fixed two-column layout 1.5.1; build marker
+// Android keep pending filter cards visible; hide only confirmed-empty results; fixed two-column layout 1.5.1; build marker; final version metadata trigger
