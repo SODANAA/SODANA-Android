@@ -17,22 +17,55 @@ const norm = s => (s || "").replace(/\s+/g, " ").trim();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 function visible(el) {
   if (!el) return false;
-  const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+  const r = el.getBoundingClientRect(), view = el.ownerDocument && el.ownerDocument.defaultView || window;
+  const st = view.getComputedStyle(el);
   return r.width > 0 && r.height > 0 && st.display !== "none" && st.visibility !== "hidden";
 }
 function click(el) {
   if (!el) throw new Error("عنصر موردنیاز در دیده‌بان پیدا نشد.");
-  el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+  const view = el.ownerDocument && el.ownerDocument.defaultView || window;
+  el.dispatchEvent(new view.MouseEvent("click", { bubbles: true, cancelable: true, view: view }));
 }
 function setValue(el, value) {
   if (!el) return false;
   el.focus();
-  const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const view = el.ownerDocument && el.ownerDocument.defaultView || window;
+  const proto = el.tagName === "TEXTAREA" ? view.HTMLTextAreaElement.prototype : view.HTMLInputElement.prototype;
   const setter = (Object.getOwnPropertyDescriptor(proto, "value") || {}).set;
   if (setter) setter.call(el, value); else el.value = value;
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new Event("change", { bubbles: true }));
+  el.dispatchEvent(new view.Event("input", { bubbles: true }));
+  el.dispatchEvent(new view.Event("change", { bubbles: true }));
   return true;
+}
+function pageDocuments() {
+  const docs = [], seen = new Set(), queue = [document];
+  while (queue.length) {
+    const doc = queue.shift();
+    if (!doc || seen.has(doc)) continue;
+    seen.add(doc); docs.push(doc);
+    let frames = [];
+    try { frames = [...doc.querySelectorAll("iframe,frame")]; } catch (e) {}
+    frames.forEach(frame => {
+      try {
+        const child = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+        if (child && child.documentElement && !seen.has(child)) queue.push(child);
+      } catch (e) {}
+    });
+  }
+  return docs;
+}
+function findVisibleInPage(selector, preferredDoc) {
+  const docs = pageDocuments();
+  if (preferredDoc && docs.indexOf(preferredDoc) >= 0) {
+    const first = [...preferredDoc.querySelectorAll(selector)].find(visible);
+    if (first) return first;
+  }
+  for (const doc of docs) {
+    if (doc === preferredDoc) continue;
+    const found = [...doc.querySelectorAll(selector)].find(visible);
+    if (found) return found;
+  }
+  return null;
 }
 async function waitFor(fn, timeout = 10000) {
   const start = Date.now();
@@ -44,8 +77,18 @@ async function waitFor(fn, timeout = 10000) {
   throw new Error("پنجره فیلترنویسی در زمان مناسب باز نشد.");
 }
 function findQueryButton() {
-  return document.querySelector("#SettingsDesc a.MwQuery") ||
-    [...document.querySelectorAll("a")].find(a => /فیلتر|query/i.test((a.title || "") + " " + a.textContent));
+  const docs = pageDocuments();
+  for (const doc of docs) {
+    const direct = doc.querySelector("#SettingsDesc a.MwQuery, #SettingsDesc .MwQuery, a.MwQuery, button.MwQuery");
+    if (direct && visible(direct)) return direct;
+  }
+  for (const doc of docs) {
+    const found = [...doc.querySelectorAll("a,button,[role='button'],[title],[aria-label]")].find(el =>
+      visible(el) && /فیلتر|query/i.test((el.title || "") + " " + (el.getAttribute("aria-label") || "") + " " + (el.textContent || ""))
+    );
+    if (found) return found;
+  }
+  return null;
 }
 function findSavedFilter(list, name) {
   if (!list) return null;
@@ -59,10 +102,7 @@ function findSavedFilter(list, name) {
 }
 async function executeFilter(name, code) {
   if (!location.hostname.includes("tsetmc.com")) throw new Error("این فرمان فقط در صفحه TSETMC اجرا می‌شود.");
-  const filterList = () => document.querySelector("#FilterIndex");
-
-  // Idempotency: if this exact filter is already present (for example after a
-  // delayed response), select it instead of creating another draft/filter.
+  const filterList = () => findVisibleInPage("#FilterIndex,[id*='FilterIndex'],[class*='FilterIndex']");
   let list = filterList();
   let existing = list && findSavedFilter(list, name);
   if (existing) {
@@ -70,45 +110,34 @@ async function executeFilter(name, code) {
     await sleep(1200);
     return { ok: true, message: "فیلتر موجود انتخاب شد؛ فیلتر جدیدی ساخته نشد." };
   }
-
-  let editor = document.querySelector("#InputFilterCode");
+  let editor = findVisibleInPage("#InputFilterCode");
   if (!editor) {
     const queryButton = findQueryButton();
     if (!list && queryButton) click(queryButton);
     list = await waitFor(filterList, 10000);
-
-    // Re-check after opening the panel: TSETMC can restore the filter list
-    // asynchronously and a retry must never add a second draft.
     existing = findSavedFilter(list, name);
     if (existing) {
       click(existing);
       await sleep(1200);
       return { ok: true, message: "فیلتر موجود انتخاب شد؛ فیلتر جدیدی ساخته نشد." };
     }
-
-    editor = await waitFor(() => document.querySelector("#InputFilterCode"), 1800).catch(() => null);
+    editor = await waitFor(() => findVisibleInPage("#InputFilterCode"), 1800).catch(() => null);
     if (!editor) {
-      // This is the sole Add action. Do not retry this action in the popup or
-      // click descendant controls inside the filter list.
-      const addButton = document.querySelector("#FilterIndex > .awesome.black");
+      const addButton = findVisibleInPage("#FilterIndex > .awesome.black,[id*='FilterIndex'] .awesome.black");
       if (!addButton) throw new Error("دکمه افزودن فیلتر جدید در فهرست TSETMC پیدا نشد.");
       click(addButton);
-      editor = await waitFor(() => document.querySelector("#InputFilterCode"), 10000);
+      editor = await waitFor(() => findVisibleInPage("#InputFilterCode"), 10000);
     }
   }
-
-  const nameInput = document.querySelector("#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle");
+  const editorDoc = editor.ownerDocument || document;
+  const nameInput = findVisibleInPage("#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle", editorDoc);
   if (!nameInput) throw new Error("کادر نام فیلتر پیدا نشد؛ برای جلوگیری از ساخت فیلتر بدون نام، ذخیره انجام نشد.");
   setValue(nameInput, name);
   if (!setValue(editor, code)) throw new Error("کادر کد فیلتر پیدا نشد.");
   if (String(editor.value || "").trim() !== code.trim() || String(nameInput.value || "").trim() !== name.trim()) {
     throw new Error("نام یا کد فیلتر در فرم قرار نگرفت؛ ذخیره انجام نشد.");
   }
-
-  // Only click a positively identified Save/Confirm control. The former
-  // broad `.awesome.blue` selector could hit an unrelated blue action and
-  // leave the newly-created blank draft behind.
-  const area = document.querySelector("#FilterContent") || editor.closest("#FilterContent") || editor.parentElement;
+  const area = editorDoc.querySelector("#FilterContent") || editor.closest("#FilterContent") || editor.parentElement;
   const saveLabels = /^(ثبت|ذخیره|ذخیره تغییرات|تأیید|تایید|save|ok)$/i;
   const saveButton = area && [...area.querySelectorAll("a,button,div,input")].find(el => {
     const label = norm(el.innerText || el.textContent || el.value || el.getAttribute("title") || el.getAttribute("aria-label"));
@@ -116,7 +145,6 @@ async function executeFilter(name, code) {
   });
   if (!saveButton) throw new Error("دکمه قطعی ذخیره فیلتر پیدا نشد؛ برای جلوگیری از ایجاد فیلتر خالی، عملیات متوقف شد.");
   click(saveButton);
-
   list = await waitFor(filterList, 10000);
   const match = await waitFor(() => findSavedFilter(filterList(), name), 10000);
   click(match);
@@ -198,65 +226,37 @@ function hasWatchlistHeader(table) {
   return /نماد/.test(text) && (/نام/.test(text) || /آخرین|قیمت|ارزش|حجم/.test(text));
 }
 function extractSnapshot() {
-  // TSETMC MarketWatch uses div-based rows inside #main (each row has a
-  // numeric id and .t0c cells), while other layouts may use table/ARIA rows.
-  // Include both structures so the monitor does not silently read zero rows.
-  const rows = [...document.querySelectorAll("tr,[role='row'],#main > div[id]")].filter(visible);
-  const byCode = new Map();
-  const byName = new Map();
-  const visibleTables = [...document.querySelectorAll("table")].filter(visible);
-
+  const docs = pageDocuments(), rows = [], visibleTables = [], knownScopes = [];
+  docs.forEach(doc => {
+    rows.push(...[...doc.querySelectorAll("tr,[role='row'],#main > div[id]")].filter(visible));
+    visibleTables.push(...[...doc.querySelectorAll("table")].filter(visible));
+    knownScopes.push(...[...doc.querySelectorAll("[id*='MarketWatch'],[id*='Filter'],[class*='MarketWatch'],[id*='FilterResult'],[class*='FilterResult']")].filter(visible));
+  });
+  const byCode = new Map(), byName = new Map();
   for (const row of rows) {
-    const code = instrumentCodeFromElement(row);
-    const table = row.closest("table");
-    // Ignore unrelated page tables, but retain rows that carry a real InsCode.
+    const code = instrumentCodeFromElement(row), table = row.closest("table");
     if (!code && table && !hasWatchlistHeader(table)) continue;
-
     const name = symbolNameFromRow(row);
     if (!name) continue;
     const normalized = normalizeSymbolText(name);
     if (code) {
       byCode.set(code, { key: code, insCode: code, name });
-      // If the same ticker also appeared in a text-only row, the coded row wins.
       byName.delete(normalized);
-    } else if (![...byCode.values()].some(item =>
-      normalizeSymbolText(item.name) === normalized
-    )) {
+    } else if (![...byCode.values()].some(item => normalizeSymbolText(item.name) === normalized)) {
       byName.set(normalized, { key: normalized, insCode: "", name });
     }
   }
-
-  // IMPORTANT: mix directly coded rows with text-only rows. Older logic returned
-  // immediately when it found even one coded row, silently dropping every other
-  // ticker and preventing the API resolver from finding those missing InsCodes.
   const found = [...byCode.values(), ...byName.values()];
   if (found.length) {
-    const direct = byCode.size;
-    const needsLookup = byName.size;
-    return {
-      valid: true,
-      rows: found,
-      reason: `خواندن ${found.length} نماد؛ ${direct} شناسه مستقیم و ${needsLookup} مورد نیازمند جست‌وجوی شناسه`
-    };
+    return { valid: true, rows: found, reason: `خواندن ${found.length} نماد؛ ${byCode.size} شناسه مستقیم و ${byName.size} مورد نیازمند جست‌وجوی شناسه` };
   }
-
   const watchlistTable = visibleTables.find(hasWatchlistHeader);
-  const hasKnownWatchlist = Boolean(watchlistTable) ||
-    [...document.querySelectorAll("[id*='MarketWatch'],[id*='Filter'],[class*='MarketWatch']")].some(visible);
+  const hasKnownWatchlist = Boolean(watchlistTable) || knownScopes.length > 0;
   if (hasKnownWatchlist) {
-    // An empty DOM is not proof that the filter returned zero symbols. TSETMC
-    // may be loading, temporarily blank, or have failed to refresh its table.
-    // Never inspect the whole document for an empty-result phrase: an unrelated
-    // panel elsewhere on TSETMC could otherwise be mistaken for this filter.
-    const emptyScopes = [
-      watchlistTable,
-      ...document.querySelectorAll("[id*='MarketWatch'],[id*='FilterResult'],[class*='MarketWatch'],[class*='FilterResult']")
-    ].filter((el, index, all) => el && visible(el) && all.indexOf(el) === index);
+    const emptyScopes = [watchlistTable, ...knownScopes].filter((el, index, all) => el && visible(el) && all.indexOf(el) === index);
     const emptyPattern = /(?:موردی\s+یافت\s+نشد|رکوردی\s+وجود\s+ندارد|نتیجه(?:‌|\s)*ای\s+یافت\s+نشد|هیچ\s+نمادی\s+(?:وجود\s+ندارد|یافت\s+نشد))/i;
     const explicitEmpty = emptyScopes.some(scope => emptyPattern.test(norm(scope.innerText || scope.textContent || "")));
-    if (explicitEmpty) {
-      return { valid: true, rows: [], emptyConfirmed: true, reason: "پیام بدون نتیجه در محدوده دیده‌بان دیده شد؛ برای تأیید چندباره بررسی می‌شود" };
-    }
+    if (explicitEmpty) return { valid: true, rows: [], emptyConfirmed: true, reason: "پیام بدون نتیجه در محدوده دیده‌بان دیده شد؛ برای تأیید چندباره بررسی می‌شود" };
     return { valid: false, rows: [], reason: "جدول خالی یا در حال بارگذاری است؛ برای جلوگیری از خروج اشتباه این نوبت نادیده گرفته شد" };
   }
   return { valid: false, rows: [], reason: "ردیف معتبر دیده‌بان پیدا نشد؛ برای جلوگیری از هشدار اشتباه این نوبت نادیده گرفته شد" };
