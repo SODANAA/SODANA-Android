@@ -634,7 +634,7 @@ function ensureMultiDashboard() {
     if (action === "collapse") root.classList.toggle("tsw-collapsed");
     if (action === "close") root.style.display = "none";
     if (action === "export-excel") exportMultiDashboardToExcel();
-    if (action === "stop-monitor") chrome.runtime.sendMessage({type:"STOP_MULTI_MONITOR"}).catch(() => {});
+    if (action === "stop-monitor" && window.SodanaAndroid && SodanaAndroid.stopMonitoring) SodanaAndroid.stopMonitoring();
     if (action === "mode-vertical" || action === "mode-horizontal") {
       const mode = action === "mode-horizontal" ? "horizontal" : "vertical";
       const body = root.querySelector(".tsw-body");
