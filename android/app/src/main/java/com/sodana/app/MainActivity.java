@@ -11,6 +11,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebSettings;
+import android.webkit.CookieManager;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -27,13 +28,23 @@ public class MainActivity extends Activity {
   webView=new WebView(this);
   webView.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
   webView.getSettings().setJavaScriptEnabled(true);
+  WebSettings settings=webView.getSettings();
+  // Present a normal mobile Chrome identity instead of Android WebView; legacy TSETMC
+  // can serve a reduced page to embedded browsers, which omits its filter controls.
+  String userAgent=settings.getUserAgentString();
+  if(userAgent!=null) settings.setUserAgentString(userAgent.replace("; wv","").replace("Version/4.0 ",""));
+  settings.setDatabaseEnabled(true);
+  settings.setJavaScriptCanOpenWindowsAutomatically(true);
+  CookieManager cookieManager=CookieManager.getInstance();
+  cookieManager.setAcceptCookie(true);
+  cookieManager.setAcceptThirdPartyCookies(webView,true);
   // The legacy TSETMC filter page still loads some resources over HTTP.
   // Android 7 WebView blocks mixed content by default, leaving its filter DOM empty.
   webView.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
   webView.addJavascriptInterface(new AndroidBridge(),"SodanaAndroid");
-  webView.getSettings().setDomStorageEnabled(true);
-  webView.getSettings().setAllowFileAccess(true);
-  webView.getSettings().setMediaPlaybackRequiresUserGesture(true);
+  settings.setDomStorageEnabled(true);
+  settings.setAllowFileAccess(true);
+  settings.setMediaPlaybackRequiresUserGesture(true);
   webView.setWebViewClient(new WebViewClient(){
    @Override public void onPageFinished(WebView view,String url){
     super.onPageFinished(view,url); String host=Uri.parse(url).getHost();
