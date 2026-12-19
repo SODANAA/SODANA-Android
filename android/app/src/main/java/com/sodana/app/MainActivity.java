@@ -23,6 +23,10 @@ import android.webkit.WebSettings;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.widget.Toast;
+import android.util.Log;
+import android.webkit.SslErrorHandler;
+import android.net.http.SslError;
+import android.webkit.ConsoleMessage;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -63,20 +67,59 @@ public class MainActivity extends Activity {
     Uri pageUri=Uri.parse(url);String host=pageUri.getHost();String fragment=pageUri.getFragment();
     if(fragment!=null&&fragment.startsWith("tsw="))pendingFilterToken=fragment.substring(4);
     if(isTsetmcHost(host)){
+     if(runtimeScript.isEmpty()||backgroundScript.isEmpty()||contentScript.isEmpty()){
+      Toast.makeText(MainActivity.this,"فایل‌های موتور پایش داخل برنامه ناقص هستند.",Toast.LENGTH_LONG).show();
+      return;
+     }
      view.evaluateJavascript("window.__tswAndroidTsetmcContext=true;",null);
      String inject="(function(){"+
-      "try{if(!window.__sodanaRuntimeLoaded){eval("+org.json.JSONObject.quote(runtimeScript)+");window.__sodanaRuntimeLoaded=true;}}catch(e){window.__sodanaExtensionError='runtime: '+(e.message||e);console.error('SODANA runtime injection failed',e);}"+
-      "try{if(!window.__sodanaBackgroundLoaded){eval("+org.json.JSONObject.quote(backgroundScript)+");window.__sodanaBackgroundLoaded=true;}}catch(e){window.__sodanaExtensionError='background: '+(e.message||e);console.error('SODANA background injection failed',e);}"+
-      "try{if(!window.__sodanaContentLoaded){eval("+org.json.JSONObject.quote(contentScript)+");window.__sodanaContentLoaded=true;}}catch(e){window.__sodanaExtensionError='content: '+(e.message||e);console.error('SODANA content injection failed',e);}"+
+      "var errors=[];"+
+      "try{if(!window.__sodanaRuntimeLoaded){eval("+org.json.JSONObject.quote(runtimeScript)+");window.__sodanaRuntimeLoaded=true;}}catch(e){errors.push('runtime: '+(e.message||e));console.error('SODANA runtime injection failed',e);}"+
+      "try{if(!window.__sodanaBackgroundLoaded){eval("+org.json.JSONObject.quote(backgroundScript)+");window.__sodanaBackgroundLoaded=true;}}catch(e){errors.push('background: '+(e.message||e));console.error('SODANA background injection failed',e);}"+
+      "try{if(!window.__sodanaContentLoaded){eval("+org.json.JSONObject.quote(contentScript)+");window.__sodanaContentLoaded=true;}}catch(e){errors.push('content: '+(e.message||e));console.error('SODANA content injection failed',e);}"+
       "window.__sodanaExtensionLoaded=!!(window.__sodanaRuntimeLoaded&&window.__sodanaBackgroundLoaded&&window.__sodanaContentLoaded);"+
+      "window.__sodanaExtensionError=errors.join(' | ');"+
+      "return JSON.stringify({loaded:window.__sodanaExtensionLoaded,error:window.__sodanaExtensionError,host:location.host,ready:document.readyState});"+
       "})();";
-     view.evaluateJavascript(inject,null);
-     if(pendingFilterToken!=null&&!pendingFilterToken.isEmpty()){
-      String token=pendingFilterToken;
-      String boot="(function(){try{var t="+org.json.JSONObject.quote(token)+";if(window.__sodanaBootToken===t)return;window.__sodanaBootToken=t;var b=t.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';var raw=decodeURIComponent(escape(atob(b)));var fs=JSON.parse(raw);setTimeout(function(){if(!window.__sodanaExtensionLoaded){alert('افزونه در صفحه TSETMC بارگذاری نشد: '+(window.__sodanaExtensionError||'خطای نامشخص'));return;}if(window.chrome&&chrome.runtime)chrome.runtime.sendMessage({type:'START_MULTI_MONITOR',filters:fs}).then(function(r){if(!r||!r.ok)alert('شروع پایش انجام نشد: '+(r&&r.error||'پاسخ نامعتبر'));});else alert('پل ارتباطی افزونه در صفحه TSETMC فعال نیست.');},1300);}catch(e){console.error('SODANA bootstrap failed',e);alert('راه‌اندازی افزونه انجام نشد: '+(e.message||e));}})();";
-      view.evaluateJavascript(boot,null);
-     }
+     view.evaluateJavascript(inject,new android.webkit.ValueCallback<String>(){
+      @Override public void onReceiveValue(String result){
+       Log.i("SODANA-TSETMC","Injection result: "+result);
+       if(pendingFilterToken!=null&&!pendingFilterToken.isEmpty()){
+        String token=pendingFilterToken;
+        String boot="(function(){try{var t="+org.json.JSONObject.quote(token)+";if(window.__sodanaBootToken===t)return 'already-started';window.__sodanaBootToken=t;var b=t.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';var raw=decodeURIComponent(escape(atob(b)));var fs=JSON.parse(raw);if(!window.__sodanaExtensionLoaded)return 'extension-not-loaded: '+(window.__sodanaExtensionError||'unknown');if(!window.chrome||!chrome.runtime)return 'runtime-missing';chrome.runtime.sendMessage({type:'START_MULTI_MONITOR',filters:fs}).then(function(r){window.__sodanaStartResult=r;console.log('SODANA start result',r);if(!r||!r.ok)alert('شروع پایش انجام نشد: '+(r&&r.error||'پاسخ نامعتبر'));}).catch(function(e){window.__sodanaStartResult={ok:false,error:String(e)};alert('ارتباط پایش برقرار نشد: '+(e.message||e));});return 'start-message-sent';}catch(e){console.error('SODANA bootstrap failed',e);return 'bootstrap-error: '+(e.message||e);}})();";
+        view.evaluateJavascript(boot,new android.webkit.ValueCallback<String>(){
+         @Override public void onReceiveValue(String bootResult){
+          Log.i("SODANA-TSETMC","Start result: "+bootResult);
+          if(bootResult!=null&&(bootResult.contains("extension-not-loaded")||bootResult.contains("runtime-missing")||bootResult.contains("bootstrap-error"))){
+           Toast.makeText(MainActivity.this,"راه‌اندازی پایش ناموفق بود: "+bootResult,Toast.LENGTH_LONG).show();
+          }
+         }
+        });
+       }
+      }
+     });
     }
+   }
+   @Override public void onReceivedError(WebView view,WebResourceRequest request,android.webkit.WebResourceError error){
+    super.onReceivedError(view,request,error);
+    if(request.isForMainFrame()){
+     String message="خطای ارتباط با TSETMC ("+error.getErrorCode()+"): "+error.getDescription();
+     Log.e("SODANA-TSETMC",message);
+     Toast.makeText(MainActivity.this,message,Toast.LENGTH_LONG).show();
+    }
+   }
+   @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,android.webkit.WebResourceResponse response){
+    super.onReceivedHttpError(view,request,response);
+    if(request.isForMainFrame()){
+     String message="پاسخ سایت TSETMC: HTTP "+response.getStatusCode();
+     Log.e("SODANA-TSETMC",message);
+     Toast.makeText(MainActivity.this,message,Toast.LENGTH_LONG).show();
+    }
+   }
+   @Override public void onReceivedSslError(WebView view,SslErrorHandler handler,SslError error){
+    Log.e("SODANA-TSETMC","SSL error: "+error);
+    Toast.makeText(MainActivity.this,"خطای گواهی امنیتی اتصال TSETMC: "+error,Toast.LENGTH_LONG).show();
+    handler.cancel();
    }
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return handleNavigation(request.getUrl());}
    @SuppressWarnings("deprecation") @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return handleNavigation(Uri.parse(url));}
@@ -87,6 +130,7 @@ public class MainActivity extends Activity {
    }
   });
   webView.setWebChromeClient(new WebChromeClient(){
+   @Override public boolean onConsoleMessage(ConsoleMessage message){Log.d("SODANA-WebView",message.message()+" -- "+message.sourceId()+":"+message.lineNumber());return true;}
    @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
     if(!fileChooserAllowed){callback.onReceiveValue(null);return true;}
     fileChooserAllowed=false;
