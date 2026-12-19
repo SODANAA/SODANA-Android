@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
  private ValueCallback<Uri[]> fileCallback;
  private String monitorScript;
  private String pendingFilterToken;
+ private boolean fileChooserAllowed=false;
  @Override protected void onCreate(Bundle state){
   super.onCreate(state); monitorScript=readAsset("sodana/monitor.js");
   webView=new WebView(this);
@@ -48,19 +49,22 @@ public class MainActivity extends Activity {
   });
   webView.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
+    if(!fileChooserAllowed){callback.onReceiveValue(null);return true;}
+    fileChooserAllowed=false;
     if(fileCallback!=null)fileCallback.onReceiveValue(null); fileCallback=callback;
     try{startActivityForResult(params.createIntent(),FILE_REQUEST);return true;}
-    catch(Exception e){fileCallback=null;return false;}
+    catch(Exception e){fileCallback=null;callback.onReceiveValue(null);return true;}
    }
   });
   setContentView(webView);
   if(state==null)webView.loadUrl(HOME_URL);else{webView.restoreState(state);if(webView.getUrl()==null)webView.loadUrl(HOME_URL);}
  }
  private class AndroidBridge {
+  @JavascriptInterface public void allowFileChooser(){fileChooserAllowed=true;}
   @JavascriptInterface public void openTsetmc(final String token){
    pendingFilterToken=(token==null?"":token.replaceAll("[^A-Za-z0-9_\\-]",""));
    runOnUiThread(new Runnable(){ public void run(){
-    webView.loadUrl("https://old.tsetmc.com/Loader.aspx?ParTree=15131F");
+    webView.loadUrl("https://www.tsetmc.com/");
    }});
   }
  }
