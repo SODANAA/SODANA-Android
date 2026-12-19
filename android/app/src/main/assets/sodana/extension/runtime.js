@@ -33,8 +33,8 @@ var chromeShim={
   query:function(){return Promise.resolve([{id:1,url:location.href,status:'complete',windowId:1}]);},
   get:function(id){return Promise.resolve({id:id,url:location.href,status:'complete',windowId:1});},
   sendMessage:function(id,msg){return sendMessage(msg);},
-  create:function(opt){var url=opt&&opt.url?opt.url:'https://old.tsetmc.com/Loader.aspx?ParTree=15131F';if(window.SodanaAndroid&&SodanaAndroid.openUrl&&/tsetmc\.com/.test(url)){SodanaAndroid.openUrl(url);}else location.href=url;return Promise.resolve({id:1,url:url,status:'complete',windowId:1});},
-  update:function(id,opt){if(opt&&opt.url)location.href=opt.url;return Promise.resolve({id:id,url:opt&&opt.url||location.href,status:'complete',windowId:1});},
+  create:function(opt){var url=opt&&opt.url?opt.url:'https://old.tsetmc.com/Loader.aspx?ParTree=15131F';if(/tsetmc\.com/.test(url)&&window.SodanaAndroid&&SodanaAndroid.openTsetmc){SodanaAndroid.openTsetmc('');}else location.href=url;return Promise.resolve({id:1,url:url,status:'complete',windowId:1});},
+  update:function(id,opt){if(opt&&opt.url){if(/tsetmc\.com/.test(opt.url)&&window.SodanaAndroid&&SodanaAndroid.openTsetmc){SodanaAndroid.openTsetmc('');}else location.href=opt.url;}return Promise.resolve({id:id,url:opt&&opt.url||location.href,status:'complete',windowId:1});},
   remove:function(id){removedBus.dispatch(id);if(/tsetmc\.com/.test(location.hostname))location.href='file:///android_asset/sodana/index.html';return Promise.resolve();}
  },
  windows:{update:function(){return Promise.resolve();}},
