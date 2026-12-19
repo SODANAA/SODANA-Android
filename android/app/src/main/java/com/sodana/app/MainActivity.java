@@ -60,7 +60,8 @@ public class MainActivity extends Activity {
   webView.setWebViewClient(new WebViewClient(){
    @Override public void onPageFinished(WebView view,String url){
     super.onPageFinished(view,url);
-    String host=Uri.parse(url).getHost();
+    Uri pageUri=Uri.parse(url);String host=pageUri.getHost();String fragment=pageUri.getFragment();
+    if(fragment!=null&&fragment.startsWith("tsw="))pendingFilterToken=fragment.substring(4);
     if(isTsetmcHost(host)){
      view.evaluateJavascript("window.__tswAndroidTsetmcContext=true;",null);
      String inject="if(!window.__sodanaExtensionLoaded){eval("+org.json.JSONObject.quote(runtimeScript)+");eval("+org.json.JSONObject.quote(backgroundScript)+");eval("+org.json.JSONObject.quote(contentScript)+");window.__sodanaExtensionLoaded=true;}";
