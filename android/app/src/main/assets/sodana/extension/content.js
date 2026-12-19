@@ -460,7 +460,7 @@ function ensureMultiDashboard() {
       #tsw-multi-dashboard .tsw-tools button:active{background:#D6B65C;color:#211d12}
       #tsw-multi-dashboard .tsw-tools-hint{grid-column:1/-1;color:#D8CBA9;font-size:10px;text-align:center;padding-top:2px}
       #tsw-multi-dashboard .tsw-body{overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:10px;min-height:0;background:#252525}
-      #tsw-multi-dashboard.tsw-layout-vertical .tsw-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;align-content:start;align-items:stretch;column-gap:10px;row-gap:0;margin:0;min-width:0}
+      #tsw-multi-dashboard.tsw-layout-vertical .tsw-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%;grid-auto-flow:row;align-content:start;align-items:stretch;column-gap:10px;row-gap:0;margin:0;min-width:0}
       #tsw-multi-dashboard.tsw-layout-horizontal .tsw-results{display:flex;flex-direction:column;gap:7px;min-width:0}
       #tsw-multi-dashboard.tsw-layout-vertical .tsw-sheet.tsw-no-output{display:none!important}
       #tsw-multi-dashboard .tsw-sheet{background:#353535;border:1px solid #B99B50;border-radius:10px;overflow:visible;flex:0 0 auto;min-width:0;color:#F0F0F0;box-shadow:0 2px 8px #0006}
@@ -1083,4 +1083,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 });
-// Android layout parity build 1.4.8
+// Android fixed two-column layout build 1.4.9
