@@ -126,31 +126,34 @@ async function executeFilter(name, code) {
     const addButton = findVisibleInPage("#FilterIndex > div.awesome.black,#FilterIndex > .awesome.black");
     if (!addButton) throw new Error("دکمه «فیلتر جدید» در فهرست TSETMC پیدا نشد.");
 
-    // Snapshot the actual rows BEFORE adding. The first row is not reliable:
-    // there may already be default folders (Filter number 0, 1, ...).
-    const listBefore = findList();
-    const beforeRows = new Set([...listBefore.children].filter(el =>
-      visible(el) && !el.classList.contains("awesome")
-    ));
-
-    // The Add button creates a new row; the newly-created row itself must be
-    // clicked to open the editor (same sequence a human follows).
-    const addView = addButton.ownerDocument.defaultView;
+    // The verified TSETMC page automation uses this exact selector:
+    // after clicking #FilterIndex > div.awesome.black, the new folder is
+    // #FilterIndex > div:nth-child(1). Do not infer the row by text or order
+    // among old folders; click the exact first folder row created by TSETMC.
     addButton.click();
 
-    const newFolder = await waitFor(() => {
-      const currentList = findList();
-      if (!currentList) return null;
-      const rows = [...currentList.children].filter(el =>
-        visible(el) && !el.classList.contains("awesome") && !beforeRows.has(el)
-      );
-      return rows.length ? rows[rows.length - 1] : null;
+    const folder = await waitFor(() => {
+      const row = findVisibleInPage("#FilterIndex > div:nth-child(1)");
+      return row && !row.classList.contains("awesome") ? row : null;
     }, 12000);
 
-    // Click the new folder row, not the Add button and not an older folder.
-    const rowClickTarget = newFolder.querySelector("a,button,[role='button']") || newFolder;
-    rowClickTarget.click();
-
+    // Reproduce a user click on the folder row, then verify the editor opens.
+    const folderDoc = folder.ownerDocument;
+    const rect = folder.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const target = folderDoc.elementFromPoint(x, y) || folder;
+    const view = folderDoc.defaultView;
+    ["pointerdown","mousedown","pointerup","mouseup","click"].forEach(type => {
+      let event;
+      if (type.indexOf("pointer") === 0 && view.PointerEvent) {
+        event = new view.PointerEvent(type, {bubbles:true,cancelable:true,view,clientX:x,clientY:y,pointerId:1,pointerType:"mouse",isPrimary:true});
+      } else {
+        event = new view.MouseEvent(type, {bubbles:true,cancelable:true,view,clientX:x,clientY:y,button:0,buttons:type.indexOf("up") >= 0 || type === "click" ? 0 : 1});
+      }
+      target.dispatchEvent(event);
+    });
+    folder.click();
     editor = await waitFor(findEditor, 20000);
   }
 
