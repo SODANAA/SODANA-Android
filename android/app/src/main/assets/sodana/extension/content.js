@@ -829,7 +829,8 @@ function renderMultiSheet(filter, snapshot, statusText) {
   }
   if (statusText) state.status = statusText;
   multiSheetState.set(String(filter.id), state);
-  const rows = state.rows || [];\n  sheet.classList.toggle("tsw-no-output", rows.length === 0);
+  const rows = state.rows || [];
+  sheet.classList.toggle("tsw-no-output", rows.length === 0);
   sheet.querySelector(".tsw-count").textContent = `${new Intl.NumberFormat("fa-IR").format(rows.length)} نماد خروجی`;
   const dateText = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString("fa-IR") : "هنوز خروجی دریافت نشده";
   sheet.querySelector(".tsw-meta").textContent = `${state.status || "در انتظار اولین پایش"} | آخرین به‌روزرسانی: ${dateText}`;
