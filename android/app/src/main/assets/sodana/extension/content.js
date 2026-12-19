@@ -727,16 +727,43 @@ async function runMultiCycle() {
   if (!multiRunning || multiBusy || !multiFilters.length) return;
   multiBusy = true;
   try {
-    // One filter at a time: submit/select, wait for a stable watchlist result,
-    // publish that result, and only then continue to the next filter.
+    // Apply each enabled filter in sequence, then publish the stable TSETMC
+    // snapshot to its sheet. A form timeout after a successful submit must not
+    // discard a result that is already visible in the watchlist.
     for (const filter of [...multiFilters]) {
       if (!multiRunning) break;
       if (!multiFilters.some(item => item.id === filter.id)) continue;
       try {
-        renderMultiSheet(filter, null, "در حال باز کردن پوشه فیلتر و ثبت کد...");
-        const result = await executeFilter(filter.name, filter.code);
-        if (!(result && result.ok)) throw new Error((result && result.error) || "ثبت یا انتخاب فیلتر ناموفق بود");
-        renderMultiSheet(filter, null, "فیلتر ثبت شد؛ در انتظار به‌روزرسانی خروجی دیده‌بان...");
+        renderMultiSheet(filter, null, "در حال اجرای فیلتر و دریافت خروجی...");
+        let executionError = null;
+        try {
+          const result = await executeFilter(filter.name, filter.code);
+          if (!(result && result.ok)) {
+            throw new Error((result && result.error) || "ثبت یا انتخاب فیلتر ناموفق بود");
+          }
+        } catch (error) {
+          executionError = error;
+        }
+
+        if (executionError) {
+          const message = executionError && executionError.message
+            ? executionError.message : String(executionError);
+          // TSETMC may close the editor immediately after saving. In that case
+          // the old generic waitFor timeout is stale; read the actual watchlist
+          // before deciding that this filter failed.
+          if (message === "پنجره فیلترنویسی در زمان مناسب باز نشد.") {
+            renderMultiSheet(filter, null, "فیلتر ثبت شده؛ در حال بررسی خروجی دیده‌بان...");
+            const recovered = await waitForStableSnapshot(12000);
+            if (recovered.valid) {
+              sendSnapshotFor(filter, recovered);
+              renderMultiSheet(filter, null, "خروجی ثبت‌شده با موفقیت به پنل منتقل شد.");
+              continue;
+            }
+          }
+          throw executionError;
+        }
+
+        renderMultiSheet(filter, null, "فیلتر اجرا شد؛ در انتظار به‌روزرسانی خروجی دیده‌بان...");
         const snapshot = await waitForStableSnapshot(18000);
         if (!snapshot.valid) throw new Error(snapshot.reason || "خروجی معتبر دیده‌بان دریافت نشد.");
         sendSnapshotFor(filter, snapshot);
@@ -754,7 +781,9 @@ async function runMultiCycle() {
     multiBusy = false;
     if (multiRunning) {
       clearTimeout(multiCycleTimer);
-      multiCycleTimer = setTimeout(runMultiCycle, 1000);
+      // Avoid repeatedly reopening the filter editor. Polling still refreshes
+      // all filters, but gives the previous TSETMC page time to settle.
+      multiCycleTimer = setTimeout(runMultiCycle, 30000);
     }
   }
 }
