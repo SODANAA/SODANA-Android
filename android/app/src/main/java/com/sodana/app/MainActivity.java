@@ -3,6 +3,7 @@ import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
@@ -118,11 +119,17 @@ public class MainActivity extends Activity {
     for(int i=0;i<tones.length;i++){final int n=i;handler.postDelayed(new Runnable(){public void run(){tg.startTone(tones[n],190);if(n==tones.length-1)handler.postDelayed(new Runnable(){public void run(){tg.release();}},250);}},i*300);}
    }});
   }
-  @JavascriptInterface public void showNotification(final String title,final String message){
+  @JavascriptInterface public void showNotification(final String id,final String title,final String message,final String insCode,final String symbol){
    runOnUiThread(new Runnable(){public void run(){
-    try{Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(MainActivity.this,CHANNEL_ID):new Notification.Builder(MainActivity.this);
-     b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setAutoCancel(true);
-     NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);nm.notify((int)(System.currentTimeMillis()&0x7fffffff),b.build());
+    try{
+     String target=insCode!=null&&insCode.matches("[0-9]{8,25}")?"https://www.tsetmc.com/instInfo/"+insCode:"https://www.tsetmc.com/";
+     Intent open=new Intent(Intent.ACTION_VIEW,Uri.parse(target));
+     int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+     if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+     PendingIntent click=PendingIntent.getActivity(MainActivity.this,id.hashCode(),open,flags);
+     Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(MainActivity.this,CHANNEL_ID):new Notification.Builder(MainActivity.this);
+     b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setAutoCancel(true).setContentIntent(click);
+     NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);nm.notify(id.hashCode(),b.build());
     }catch(Exception e){Toast.makeText(MainActivity.this,message,Toast.LENGTH_LONG).show();}
    }});
   }
