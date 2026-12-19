@@ -102,82 +102,66 @@ function findSavedFilter(list, name) {
 }
 async function executeFilter(name, code) {
   if (!location.hostname.includes("tsetmc.com")) throw new Error("این فرمان فقط در صفحه TSETMC اجرا می‌شود.");
-  const findList = () => findVisibleInPage("#FilterIndex");
-  const findEditor = () => findVisibleInPage("#InputFilterCode");
-  const findName = preferredDoc => findVisibleInPage("#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle,input[id*='FilterName'],input[name*='FilterName']", preferredDoc);
+  const filterList = () => findVisibleInPage("#FilterIndex");
+  const filterEditor = () => findVisibleInPage("#InputFilterCode");
+  const filterNameInput = () => findVisibleInPage("#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle");
 
-  let list = findList();
-  if (!list) {
-    const queryButton = findQueryButton();
-    if (queryButton) click(queryButton);
-    list = await waitFor(findList, 15000);
-  }
-
-  let existing = findSavedFilter(list, name);
-  let editor = findEditor();
-
-  // If a folder with this name exists from a previous attempt, open that row.
-  if (existing && !editor) {
+  // Keep the exact working iPhone bookmarklet sequence:
+  // open the filter manager, click its actual Add control, then wait for
+  // TSETMC itself to open the editor. Do not synthesize a second folder click.
+  let list = filterList();
+  let existing = list && findSavedFilter(list, name);
+  if (existing) {
     click(existing);
-    editor = await waitFor(findEditor, 12000).catch(() => null);
+    await sleep(350);
+    return { ok: true, message: "فیلتر موجود انتخاب شد و دیده‌بان باز شد." };
   }
 
-  if (!editor && !existing) {
-    const addButton = findVisibleInPage("#FilterIndex > div.awesome.black,#FilterIndex > .awesome.black");
-    if (!addButton) throw new Error("دکمه «فیلتر جدید» در فهرست TSETMC پیدا نشد.");
+  let editor = filterEditor();
+  if (!editor) {
+    const queryButton = findQueryButton();
+    if (!list && queryButton) click(queryButton);
+    list = await waitFor(filterList, 10000);
 
-    // The verified TSETMC page automation uses this exact selector:
-    // after clicking #FilterIndex > div.awesome.black, the new folder is
-    // #FilterIndex > div:nth-child(1). Do not infer the row by text or order
-    // among old folders; click the exact first folder row created by TSETMC.
-    addButton.click();
+    existing = findSavedFilter(list, name);
+    if (existing) {
+      click(existing);
+      await sleep(350);
+      return { ok: true, message: "فیلتر موجود انتخاب شد و دیده‌بان باز شد." };
+    }
 
-    const folder = await waitFor(() => {
-      const row = findVisibleInPage("#FilterIndex > div:nth-child(1)");
-      return row && !row.classList.contains("awesome") ? row : null;
-    }, 12000);
-
-    // Reproduce a user click on the folder row, then verify the editor opens.
-    const folderDoc = folder.ownerDocument;
-    const rect = folder.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    const target = folderDoc.elementFromPoint(x, y) || folder;
-    const view = folderDoc.defaultView;
-    ["pointerdown","mousedown","pointerup","mouseup"].forEach(type => {
-      let event;
-      if (type.indexOf("pointer") === 0 && view.PointerEvent) {
-        event = new view.PointerEvent(type, {bubbles:true,cancelable:true,view,clientX:x,clientY:y,pointerId:1,pointerType:"mouse",isPrimary:true});
-      } else {
-        event = new view.MouseEvent(type, {bubbles:true,cancelable:true,view,clientX:x,clientY:y,button:0,buttons:type.indexOf("up") >= 0 || type === "click" ? 0 : 1});
-      }
-      target.dispatchEvent(event);
-    });
-    target.click();
-    editor = await waitFor(findEditor, 20000);
+    editor = await waitFor(filterEditor, 1800).catch(() => null);
+    if (!editor) {
+      // Match the iPhone implementation: locate the real direct child Add
+      // button, invoke the shared click helper once, and wait for the editor.
+      let addButton = list && [...list.children].find(el =>
+        el.matches && el.matches(".awesome.black") && visible(el)
+      );
+      if (!addButton && list) addButton = [...list.querySelectorAll(".awesome.black")].find(visible);
+      if (!addButton) throw new Error("دکمه افزودن فیلتر در فهرست TSETMC پیدا نشد.");
+      click(addButton);
+      editor = await waitFor(filterEditor, 10000);
+    }
   }
 
-  if (!editor) throw new Error("پوشهٔ تازه ساخته شد، اما با کلیک روی همان پوشه پنجرهٔ کدنویسی باز نشد.");
-  const editorDoc = editor.ownerDocument || document;
-  const nameInput = findName(editorDoc);
-  if (!nameInput) throw new Error("کادر نام فیلتر در پنجرهٔ کدنویسی پیدا نشد.");
-
+  const nameInput = filterNameInput();
+  if (!nameInput) throw new Error("کادر نام فیلتر پیدا نشد؛ ثبت انجام نشد.");
   setValue(nameInput, name);
   setValue(editor, code);
-  if (String(editor.value || "").trim() !== code.trim() ||
-      String(nameInput.value || "").trim() !== name.trim()) {
-    throw new Error("نام یا متن فیلتر در کادرهای مربوطه قرار نگرفت؛ ثبت انجام نشد.");
+  if (String(editor.value || "").trim() !== String(code || "").trim() ||
+      String(nameInput.value || "").trim() !== String(name || "").trim()) {
+    throw new Error("نام یا کد فیلتر در کادر مربوطه قرار نگرفت؛ ثبت انجام نشد.");
   }
 
-  const saveButton = findVisibleInPage("#FilterContent > div.awesome.blue,#FilterContent .awesome.blue", editorDoc);
-  if (!saveButton) throw new Error("دکمهٔ ثبت در پنجرهٔ فیلترنویسی پیدا نشد.");
-  saveButton.click();
+  const saveButton = findVisibleInPage("#FilterContent .awesome.blue");
+  if (!saveButton) throw new Error("دکمه ثبت در پنجره فیلترنویسی پیدا نشد.");
+  click(saveButton);
 
-  list = await waitFor(findList, 15000);
-  const saved = await waitFor(() => findSavedFilter(findList(), name), 15000);
-  saved.click();
-  await sleep(1200);
-  return { ok: true, message: "پوشه انتخاب شد؛ نام و کد ثبت شدند." };
+  list = await waitFor(filterList, 10000);
+  const saved = await waitFor(() => findSavedFilter(filterList(), name), 10000);
+  click(saved);
+  await sleep(350);
+  return { ok: true, message: "فیلتر ثبت شد؛ صفحه دیده‌بان باز شد." };
 }
 
 // The legacy instrument detail page accepts the unique InsCode as `i=`.
