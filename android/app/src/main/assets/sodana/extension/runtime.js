@@ -1,6 +1,15 @@
 (function(){
 'use strict';
 if(window.__sodanaChromeShim)return;window.__sodanaChromeShim=true;
+// Compatibility helpers for the older Android 7 System WebView (Chromium 51-era).
+if(!Object.values)Object.values=function(o){return Object.keys(o).map(function(k){return o[k];});};
+if(!Object.entries)Object.entries=function(o){return Object.keys(o).map(function(k){return [k,o[k]];});};
+if(!Array.prototype.includes)Array.prototype.includes=function(v,from){var a=Object(this),n=a.length>>>0,i=from|0;if(i<0)i=Math.max(n+i,0);for(;i<n;i++)if(a[i]===v||(a[i]!==a[i]&&v!==v))return true;return false;};
+if(!String.prototype.includes)String.prototype.includes=function(v,start){return String(this).indexOf(v,start||0)!==-1;};
+if(!Promise.prototype.finally)Promise.prototype.finally=function(fn){var P=this.constructor||Promise,cb=typeof fn==="function"?fn:function(){};return this.then(function(v){return P.resolve(cb()).then(function(){return v;});},function(e){return P.resolve(cb()).then(function(){throw e;});});};
+if(window.Element&&!Element.prototype.closest)Element.prototype.closest=function(selector){var el=this;while(el&&el.nodeType===1){if(el.matches&&el.matches(selector))return el;el=el.parentElement;}return null;};
+if(window.Node&&!("isConnected" in Node.prototype))Object.defineProperty(Node.prototype,"isConnected",{get:function(){return !!(this.ownerDocument&&this.ownerDocument.documentElement&&this.ownerDocument.documentElement.contains(this));}});
+
 if(!window.CSS)window.CSS={};if(!CSS.escape)CSS.escape=function(v){return String(v).replace(/[^a-zA-Z0-9_-]/g,function(c){return '\\'+c;});};
 function EventBus(){this.items=[];}EventBus.prototype.addListener=function(fn){if(typeof fn==='function')this.items.push(fn);};EventBus.prototype.removeListener=function(fn){this.items=this.items.filter(function(x){return x!==fn;});};EventBus.prototype.dispatch=function(arg){this.items.slice().forEach(function(fn){try{fn(arg);}catch(e){console.error(e);}});};
 function read(k){try{return JSON.parse(localStorage.getItem('sodana.ext.'+k));}catch(e){return null;}}
