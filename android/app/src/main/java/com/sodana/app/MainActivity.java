@@ -12,6 +12,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebSettings;
 import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.widget.Toast;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -57,6 +59,13 @@ public class MainActivity extends Activity {
    }
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return handleNavigation(request.getUrl());}
    @SuppressWarnings("deprecation") @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return handleNavigation(Uri.parse(url));}
+  });
+  // Never hand unexpected TSETMC navigation/download responses to Android's Downloads app.
+  // This keeps the monitoring flow inside this WebView instead of abandoning the app.
+  webView.setDownloadListener(new DownloadListener(){
+   @Override public void onDownloadStart(String url,String userAgent,String contentDisposition,String mimeType,long contentLength){
+    Toast.makeText(MainActivity.this,"صفحهٔ TSETMC پاسخ دانلود فرستاد؛ برای جلوگیری از خروج ناخواسته، دانلود خودکار متوقف شد.",Toast.LENGTH_LONG).show();
+   }
   });
   webView.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
