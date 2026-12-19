@@ -41,6 +41,7 @@ footer{border-top:1px solid #8f773d;margin-top:13px;padding-top:8px}#status{colo
 #save:hover,#export:hover,#updateSymbols:hover,.filter-actions button:first-child:hover{background:#454545;color:#fff}
 .add-filter-group{margin-bottom:12px}.add-filter-group>.editor,.add-filter-group>.transfer{margin:0 0 10px;box-shadow:none}
 .creator-credit{margin-top:5px;padding:0 2px 3px;color:#aaa;font:9px Arial,sans-serif;text-align:center;direction:ltr}
+.filter-actions button.running-again{background:#287A45;color:#fff;border-color:#42A765;box-shadow:0 0 0 1px #42A765 inset}
 .sitebar button#startAll.all-selected-running{background:#287A45;color:#fff;border-color:#42A765;box-shadow:0 0 0 1px #42A765 inset}
 .sitebar button#startAll.all-selected-running:hover{background:#329153;color:#fff}
 @media(max-width:480px){body{padding:10px}.sitebar{flex-direction:column}.sitebar button{width:100%}}
