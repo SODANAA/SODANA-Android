@@ -234,6 +234,35 @@ function cleanSymbolCandidate(value) {
   return text;
 }
 function symbolNameFromRow(row) {
+  const cells = [...row.querySelectorAll("td,[role='cell'],.t0c")].filter(visible);
+  if (cells.length) {
+    const table = row.closest("table");
+    if (table) {
+      const headerRow = [...table.querySelectorAll("tr")].find(tr => tr.querySelector("th"));
+      if (headerRow) {
+        const headers = [...headerRow.querySelectorAll("th")].map(th => norm(th.innerText || th.textContent));
+        const symbolIndex = headers.findIndex(h => /^(نماد|کد نماد|symbol|ticker)$/i.test(h));
+        if (symbolIndex >= 0 && cells[symbolIndex]) {
+          const candidate = cleanSymbolCandidate(cells[symbolIndex].innerText || cells[symbolIndex].textContent);
+          if (candidate) return candidate;
+        }
+      }
+    }
+    const dataTitleCell = cells.find(cell => /^(نماد|symbol|ticker)$/i.test(
+      cell.getAttribute("data-title") || cell.getAttribute("aria-label") || ""));
+    if (dataTitleCell) {
+      const candidate = cleanSymbolCandidate(dataTitleCell.innerText || dataTitleCell.textContent);
+      if (candidate) return candidate;
+    }
+    // TSETMC may put the legal company name in the InsCode link while the
+    // exchange ticker is a separate short cell. Prefer the compact ticker.
+    const candidates = cells.map(cell => cleanSymbolCandidate(
+      cell.innerText || cell.textContent || cell.getAttribute("title")
+    )).filter(Boolean);
+    const compact = candidates.filter(t => !/\s/.test(t) && t.length <= 16);
+    if (compact.length) return compact.sort((a, b) => a.length - b.length)[0];
+  }
+  // InsCode link text is only a fallback: it is often the full legal name.
   const codedNodes = [...row.querySelectorAll("a,[onclick],[data-inscode],[data-ins-code]")];
   for (const node of codedNodes) {
     if (instrumentCodeFromElement(node)) {
@@ -241,35 +270,17 @@ function symbolNameFromRow(row) {
       if (t) return t;
     }
   }
-
-  const cells = [...row.querySelectorAll("td,[role='cell'],.t0c")].filter(visible);
-  if (!cells.length) return null;
-
-  // Prefer the column explicitly labelled as the ticker/symbol instead of guessing
-  // from the shortest text cell (which can be a market label or another field).
-  const table = row.closest("table");
-  if (table) {
-    const headerRow = [...table.querySelectorAll("tr")].find(tr => tr.querySelector("th"));
-    if (headerRow) {
-      const headers = [...headerRow.querySelectorAll("th")].map(th => norm(th.innerText || th.textContent));
-      const symbolIndex = headers.findIndex(h => /^(نماد|کد نماد|symbol|ticker)$/i.test(h));
-      if (symbolIndex >= 0 && cells[symbolIndex]) {
-        const candidate = cleanSymbolCandidate(cells[symbolIndex].innerText || cells[symbolIndex].textContent);
-        if (candidate) return candidate;
-      }
-    }
-  }
-  const dataTitleCell = cells.find(cell => /^(نماد|symbol|ticker)$/i.test(
-    cell.getAttribute("data-title") || cell.getAttribute("aria-label") || ""));
-  if (dataTitleCell) {
-    const candidate = cleanSymbolCandidate(dataTitleCell.innerText || dataTitleCell.textContent);
-    if (candidate) return candidate;
-  }
-
-  const candidates = cells.map(cell => cleanSymbolCandidate(cell.innerText || cell.textContent)).filter(Boolean);
-  // A typical ticker is a compact Latin/Persian token. Avoid multiword company names.
-  const compact = candidates.filter(t => !/\s/.test(t) && t.length <= 16);
-  return compact.length ? compact.sort((a, b) => a.length - b.length)[0] : null;
+  return null;
+}
+function preferredTickerName(previous, candidate) {
+  const oldName = cleanSymbolCandidate(previous), newName = cleanSymbolCandidate(candidate);
+  if (!newName) return oldName;
+  if (!oldName) return newName;
+  const oldCompact = !/\s/.test(oldName) && oldName.length <= 16;
+  const newCompact = !/\s/.test(newName) && newName.length <= 16;
+  if (newCompact && !oldCompact) return newName;
+  if (oldCompact && !newCompact) return oldName;
+  return newName;
 }
 function hasWatchlistHeader(table) {
   const text = norm(table.innerText || table.textContent);
@@ -299,7 +310,7 @@ function extractSnapshot() {
       if (!name) return;
       const key = normalizeSymbolText(name);
       if (code) {
-        byCode.set(code, { key: code, insCode: code, name });
+        byCode.set(code, { key: code, insCode: code, name: preferredTickerName(byCode.get(code)?.name, name) });
         byName.delete(key);
       } else if (![...byCode.values()].some(item => normalizeSymbolText(item.name) === key)) {
         byName.set(key, { key, insCode: "", name });
@@ -329,7 +340,7 @@ function extractSnapshot() {
       }
       const key = normalizeSymbolText(name);
       if (code) {
-        byCode.set(code, { key: code, insCode: code, name });
+        byCode.set(code, { key: code, insCode: code, name: preferredTickerName(byCode.get(code)?.name, name) });
         byName.delete(key);
       } else if (![...byCode.values()].some(item => normalizeSymbolText(item.name) === key)) {
         byName.set(key, { key, insCode: "", name });
