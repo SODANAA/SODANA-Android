@@ -115,6 +115,8 @@ async function executeFilter(name, code) {
 
   let existing = findSavedFilter(list, name);
   let editor = findEditor();
+
+  // If a folder with this name exists from a previous attempt, open that row.
   if (existing && !editor) {
     click(existing);
     editor = await waitFor(findEditor, 12000).catch(() => null);
@@ -123,38 +125,59 @@ async function executeFilter(name, code) {
   if (!editor && !existing) {
     const addButton = findVisibleInPage("#FilterIndex > div.awesome.black,#FilterIndex > .awesome.black");
     if (!addButton) throw new Error("دکمه «فیلتر جدید» در فهرست TSETMC پیدا نشد.");
-    click(addButton);
 
-    // Verified legacy TSETMC sequence: Add creates a folder row;
-    // selecting the first row is what opens the code editor.
-    const firstFolder = await waitFor(() => {
+    // Snapshot the actual rows BEFORE adding. The first row is not reliable:
+    // there may already be default folders (Filter number 0, 1, ...).
+    const listBefore = findList();
+    const beforeRows = new Set([...listBefore.children].filter(el =>
+      visible(el) && !el.classList.contains("awesome")
+    ));
+
+    // The Add button creates a new row; the newly-created row itself must be
+    // clicked to open the editor (same sequence a human follows).
+    const addView = addButton.ownerDocument.defaultView;
+    addButton.click();
+
+    const newFolder = await waitFor(() => {
       const currentList = findList();
       if (!currentList) return null;
-      return [...currentList.children].find(el => visible(el) && !el.classList.contains("awesome")) || null;
-    }, 10000);
-    click(firstFolder);
-    editor = await waitFor(findEditor, 15000);
+      const rows = [...currentList.children].filter(el =>
+        visible(el) && !el.classList.contains("awesome") && !beforeRows.has(el)
+      );
+      return rows.length ? rows[rows.length - 1] : null;
+    }, 12000);
+
+    // Click the new folder row, not the Add button and not an older folder.
+    const rowClickTarget = newFolder.querySelector("a,button,[role='button']") || newFolder;
+    rowClickTarget.click();
+    rowClickTarget.dispatchEvent(new addView.MouseEvent("click", {
+      bubbles: true, cancelable: true, view: addView
+    }));
+
+    editor = await waitFor(findEditor, 20000);
   }
 
-  if (!editor) throw new Error("پوشه فیلتر انتخاب شد، اما کادر کدنویسی TSETMC باز نشد.");
+  if (!editor) throw new Error("پوشهٔ تازه ساخته شد، اما با کلیک روی همان پوشه پنجرهٔ کدنویسی باز نشد.");
   const editorDoc = editor.ownerDocument || document;
   const nameInput = findName(editorDoc);
-  if (!nameInput) throw new Error("کادر نام فیلتر در فرم TSETMC پیدا نشد.");
+  if (!nameInput) throw new Error("کادر نام فیلتر در پنجرهٔ کدنویسی پیدا نشد.");
+
   setValue(nameInput, name);
   setValue(editor, code);
-  if (String(editor.value || "").trim() !== code.trim() || String(nameInput.value || "").trim() !== name.trim()) {
-    throw new Error("نام یا کد در فرم TSETMC قرار نگرفت؛ ثبت انجام نشد.");
+  if (String(editor.value || "").trim() !== code.trim() ||
+      String(nameInput.value || "").trim() !== name.trim()) {
+    throw new Error("نام یا متن فیلتر در کادرهای مربوطه قرار نگرفت؛ ثبت انجام نشد.");
   }
 
-  const saveButton = findVisibleInPage("#FilterContent > div.awesome.blue", editorDoc);
-  if (!saveButton) throw new Error("دکمه ثبت آبی‌رنگ در پنجره فیلترنویسی پیدا نشد.");
-  click(saveButton);
+  const saveButton = findVisibleInPage("#FilterContent > div.awesome.blue,#FilterContent .awesome.blue", editorDoc);
+  if (!saveButton) throw new Error("دکمهٔ ثبت در پنجرهٔ فیلترنویسی پیدا نشد.");
+  saveButton.click();
 
   list = await waitFor(findList, 15000);
   const saved = await waitFor(() => findSavedFilter(findList(), name), 15000);
-  click(saved);
+  saved.click();
   await sleep(1200);
-  return { ok: true, message: "نام و کد فیلتر ثبت و انتخاب شد." };
+  return { ok: true, message: "پوشه انتخاب شد؛ نام و کد ثبت شدند." };
 }
 
 // The legacy instrument detail page accepts the unique InsCode as `i=`.
