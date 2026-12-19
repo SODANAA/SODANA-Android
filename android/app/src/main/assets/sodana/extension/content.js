@@ -795,10 +795,10 @@ function sendSnapshotFor(filter, snapshot) {
     observedAt: Date.now()
   }).catch(() => {});
 }
-async function waitForStableSnapshot(timeout = 18000) {
+async function waitForStableSnapshot(timeout = 12000) {
   // TSETMC refreshes the watchlist asynchronously after a filter is selected.
   // Wait before reading, then require repeated identical valid snapshots.
-  await sleep(2200);
+  await sleep(1500);
   const startedAt = Date.now();
   let lastSignature = null;
   let stableSince = 0;
@@ -819,14 +819,14 @@ async function waitForStableSnapshot(timeout = 18000) {
         stableCount = 1;
       }
       lastValid = snapshot;
-      if (stableCount >= 2 && Date.now() - stableSince >= 1000) return snapshot;
+      if (stableCount >= 2 && Date.now() - stableSince >= 700) return snapshot;
     } else {
       lastReason = snapshot.reason || lastReason;
       lastSignature = null;
       stableSince = 0;
       stableCount = 0;
     }
-    await sleep(650);
+    await sleep(450);
   }
   // A valid visible watchlist is useful even if TSETMC keeps changing the DOM
   // and the same signature never survives the stability window. Do not discard
@@ -867,7 +867,7 @@ async function runMultiCycle() {
           // automation's final wait completes. Trust the visible watchlist and
           // attempt snapshot recovery for every execution error.
           renderMultiSheet(filter, null, "در حال خواندن خروجی واقعی دیده‌بان...");
-          const recovered = await waitForStableSnapshot(25000);
+          const recovered = await waitForStableSnapshot(15000);
           if (recovered.valid) {
             sendSnapshotFor(filter, recovered);
             renderMultiSheet(filter, null, "خروجی دیده‌بان دریافت و در پنل نمایش داده شد.");
@@ -877,7 +877,7 @@ async function runMultiCycle() {
         }
 
         renderMultiSheet(filter, null, "فیلتر اجرا شد؛ در انتظار به‌روزرسانی خروجی دیده‌بان...");
-        const snapshot = await waitForStableSnapshot(18000);
+        const snapshot = await waitForStableSnapshot(12000);
         if (!snapshot.valid) throw new Error(snapshot.reason || "خروجی معتبر دیده‌بان دریافت نشد.");
         sendSnapshotFor(filter, snapshot);
       } catch (error) {
