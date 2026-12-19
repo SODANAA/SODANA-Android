@@ -9,8 +9,8 @@ android {
         applicationId = "com.sodana.app"
         minSdkVersion(23)
         targetSdkVersion(28)
-        versionCode = 40
-        versionName = "1.4.8"
+        versionCode = 41
+        versionName = "1.4.9"
     }
 
     compileOptions {
