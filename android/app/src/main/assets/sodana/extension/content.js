@@ -462,7 +462,8 @@ function ensureMultiDashboard() {
       #tsw-multi-dashboard .tsw-body{overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:10px;min-height:0;background:#252525}
       #tsw-multi-dashboard .tsw-body.tsw-layout-vertical{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;align-items:start;gap:10px}
       #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal{display:flex;flex-direction:column}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-vertical .tsw-sheet.tsw-no-output{display:none!important}\n      #tsw-multi-dashboard .tsw-sheet{background:#353535;border:1px solid #B99B50;border-radius:10px;overflow:visible;flex:0 0 auto;min-width:0;color:#F0F0F0;box-shadow:0 2px 8px #0006}
+      #tsw-multi-dashboard .tsw-body.tsw-layout-vertical .tsw-sheet.tsw-no-output{display:none!important}
+      #tsw-multi-dashboard .tsw-sheet{background:#353535;border:1px solid #B99B50;border-radius:10px;overflow:visible;flex:0 0 auto;min-width:0;color:#F0F0F0;box-shadow:0 2px 8px #0006}
       #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal .tsw-sheet{width:100%;display:flex;flex-direction:row;direction:rtl;align-items:stretch}
       #tsw-multi-dashboard .tsw-sheet-head{padding:7px 10px 6px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:bold;line-height:1.5;background:linear-gradient(100deg,#252525,#3b3423);border-bottom:1px solid #9E8547}
       #tsw-multi-dashboard .tsw-name{display:flex;align-items:center;justify-content:center;overflow:hidden;text-overflow:ellipsis;white-space:normal;color:#E4C56D;text-align:center;font-size:13px;font-weight:bold;line-height:1.5;flex:1;min-width:0}
@@ -698,6 +699,8 @@ function ensureMultiDashboard() {
       const body = root.querySelector(".tsw-body");
       body.classList.toggle("tsw-layout-horizontal", mode === "horizontal");
       body.classList.toggle("tsw-layout-vertical", mode === "vertical");
+      body.style.display = mode === "vertical" ? "grid" : "flex";
+      body.style.gridTemplateColumns = mode === "vertical" ? "repeat(3, minmax(0, 1fr))" : "";
       root.querySelectorAll('[data-action="mode-vertical"],[data-action="mode-horizontal"]').forEach(button => {
         button.setAttribute("aria-pressed", String(button.getAttribute("data-action") === action));
       });
@@ -717,6 +720,8 @@ function ensureMultiDashboard() {
     const body = root.querySelector(".tsw-body");
     body.classList.toggle("tsw-layout-horizontal", mode === "horizontal");
     body.classList.toggle("tsw-layout-vertical", mode === "vertical");
+    body.style.display = mode === "vertical" ? "grid" : "flex";
+    body.style.gridTemplateColumns = mode === "vertical" ? "repeat(3, minmax(0, 1fr))" : "";
     root.querySelectorAll('[data-action="mode-vertical"],[data-action="mode-horizontal"]').forEach(button =>
       button.setAttribute("aria-pressed", String(button.getAttribute("data-action") === "mode-" + mode))
     );
