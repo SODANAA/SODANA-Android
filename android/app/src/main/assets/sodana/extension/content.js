@@ -102,78 +102,59 @@ function findSavedFilter(list, name) {
 }
 async function executeFilter(name, code) {
   if (!location.hostname.includes("tsetmc.com")) throw new Error("این فرمان فقط در صفحه TSETMC اجرا می‌شود.");
+  const findList = () => findVisibleInPage("#FilterIndex");
+  const findEditor = () => findVisibleInPage("#InputFilterCode");
+  const findName = preferredDoc => findVisibleInPage("#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle,input[id*='FilterName'],input[name*='FilterName']", preferredDoc);
 
-  const filterList = () => findVisibleInPage("#FilterIndex,[id*='FilterIndex'],[class*='FilterIndex']");
-  const findEditor = () => findVisibleInPage("#InputFilterCode,textarea[id*='FilterCode'],textarea[name*='FilterCode']");
-  const findNameInput = preferredDoc => findVisibleInPage("#InputFilterName,#FilterName,#InputFilterTitle,#FilterTitle,input[id*='FilterName'],input[name*='FilterName']", preferredDoc);
-
-  let list = filterList();
-  let editor = findEditor();
-
-  // A previous attempt may already have created the named folder but timed
-  // out before its editor appeared. Select that folder and continue editing;
-  // never treat its mere presence as a successfully registered filter.
-  let existing = list && findSavedFilter(list, name);
-  if (!editor && existing) {
-    click(existing);
-    editor = await waitFor(findEditor, 30000).catch(() => null);
-  }
-
-  if (!editor) {
+  let list = findList();
+  if (!list) {
     const queryButton = findQueryButton();
-    if (!list && queryButton) click(queryButton);
-    list = await waitFor(filterList, 15000);
-    existing = findSavedFilter(list, name);
-
-    if (existing) {
-      click(existing);
-      editor = await waitFor(findEditor, 30000).catch(() => null);
-    }
-
-    if (!editor && !existing) {
-      // Match the desktop extension's proven sequence exactly:
-      // click the single Add control, then wait for TSETMC's editor.
-      // Do not guess-click a newly inserted list node; that can select a
-      // placeholder folder without opening the editor.
-      const addButton = findVisibleInPage("#FilterIndex > .awesome.black,[id*='FilterIndex'] > .awesome.black");
-      if (!addButton) throw new Error("دکمه افزودن فیلتر جدید در فهرست TSETMC پیدا نشد.");
-      const addDoc = addButton.ownerDocument || document;
-      click(addButton);
-      editor = await waitFor(() => {
-        const inSameDocument = [...addDoc.querySelectorAll("#InputFilterCode")].find(visible);
-        return inSameDocument || findEditor();
-      }, 12000);
-    }
+    if (queryButton) click(queryButton);
+    list = await waitFor(findList, 15000);
   }
 
-  if (!editor) {
-    const diagnosticList = filterList();
-    const itemCount = diagnosticList ? diagnosticList.querySelectorAll("div,a,li").length : 0;
-    throw new Error("پوشه فیلتر باز شد اما فرم کدنویسی TSETMC در دسترس نشد (تعداد اجزای فهرست: " + itemCount + ").");
+  let existing = findSavedFilter(list, name);
+  let editor = findEditor();
+  if (existing && !editor) {
+    click(existing);
+    editor = await waitFor(findEditor, 12000).catch(() => null);
   }
 
+  if (!editor && !existing) {
+    const addButton = findVisibleInPage("#FilterIndex > div.awesome.black,#FilterIndex > .awesome.black");
+    if (!addButton) throw new Error("دکمه «فیلتر جدید» در فهرست TSETMC پیدا نشد.");
+    click(addButton);
+
+    // Verified legacy TSETMC sequence: Add creates a folder row;
+    // selecting the first row is what opens the code editor.
+    const firstFolder = await waitFor(() => {
+      const currentList = findList();
+      if (!currentList) return null;
+      return [...currentList.children].find(el => visible(el) && !el.classList.contains("awesome")) || null;
+    }, 10000);
+    click(firstFolder);
+    editor = await waitFor(findEditor, 15000);
+  }
+
+  if (!editor) throw new Error("پوشه فیلتر انتخاب شد، اما کادر کدنویسی TSETMC باز نشد.");
   const editorDoc = editor.ownerDocument || document;
-  const nameInput = findNameInput(editorDoc);
-  if (!nameInput) throw new Error("کادر نام فیلتر پیدا نشد؛ ذخیره انجام نشد.");
+  const nameInput = findName(editorDoc);
+  if (!nameInput) throw new Error("کادر نام فیلتر در فرم TSETMC پیدا نشد.");
   setValue(nameInput, name);
-  if (!setValue(editor, code)) throw new Error("کادر کد فیلتر پیدا نشد.");
+  setValue(editor, code);
   if (String(editor.value || "").trim() !== code.trim() || String(nameInput.value || "").trim() !== name.trim()) {
-    throw new Error("نام یا کد فیلتر در فرم قرار نگرفت؛ ذخیره انجام نشد.");
+    throw new Error("نام یا کد در فرم TSETMC قرار نگرفت؛ ثبت انجام نشد.");
   }
 
-  const area = editorDoc.querySelector("#FilterContent") || editor.closest("#FilterContent") || editor.parentElement;
-  const saveLabels = /^(ثبت|ذخیره|ذخیره تغییرات|تأیید|تایید|save|ok)$/i;
-  const saveButton = area && [...area.querySelectorAll("a,button,div,input")].find(el => {
-    const label = norm(el.innerText || el.textContent || el.value || el.getAttribute("title") || el.getAttribute("aria-label"));
-    return visible(el) && saveLabels.test(label);
-  });
-  if (!saveButton) throw new Error("دکمه قطعی ذخیره فیلتر پیدا نشد؛ برای جلوگیری از ایجاد فیلتر خالی، عملیات متوقف شد.");
+  const saveButton = findVisibleInPage("#FilterContent > div.awesome.blue", editorDoc);
+  if (!saveButton) throw new Error("دکمه ثبت آبی‌رنگ در پنجره فیلترنویسی پیدا نشد.");
   click(saveButton);
-  list = await waitFor(filterList, 15000);
-  const match = await waitFor(() => findSavedFilter(filterList(), name), 15000);
-  click(match);
+
+  list = await waitFor(findList, 15000);
+  const saved = await waitFor(() => findSavedFilter(findList(), name), 15000);
+  click(saved);
   await sleep(1200);
-  return { ok: true, message: "کد فیلتر ثبت و انتخاب شد." };
+  return { ok: true, message: "نام و کد فیلتر ثبت و انتخاب شد." };
 }
 
 // The legacy instrument detail page accepts the unique InsCode as `i=`.
