@@ -24,13 +24,22 @@ function render(){
   var name=document.createElement('strong');name.textContent=(i+1)+'. '+f.name;
   var pick=document.createElement('label');pick.className='filter-select';
   var check=document.createElement('input');check.type='checkbox';check.checked=selected(f);check.title='انتخاب برای پایش';
-  check.onchange=function(){f.monitorEnabled=check.checked;f.enabled=check.checked;persist().then(render);};
+  check.onchange=function(){
+   f.monitorEnabled=check.checked;f.enabled=check.checked;
+   if(!check.checked&&filterTabs[f.id]){
+    chrome.runtime.sendMessage({type:'REMOVE_MULTI_FILTER',filterId:f.id}).catch(function(){});
+    delete filterTabs[f.id];
+    if(!Object.keys(filterTabs).length&&window.SodanaAndroid&&SodanaAndroid.stopMonitoring)SodanaAndroid.stopMonitoring();
+   }
+   chrome.storage.local.set({filterTabs:filterTabs}).then(persist).then(render);
+  };
   pick.append(check,document.createTextNode('پایش'));info.append(name,pick);
   var actions=document.createElement('div');actions.className='filter-actions';
   var run=document.createElement('button');run.textContent=filterTabs[f.id]?'اجرای مجدد':'شروع پایش';run.classList.toggle('running-again',!!filterTabs[f.id]);run.disabled=!selected(f);run.onclick=function(){start([f]);};
   var edit=document.createElement('button');edit.textContent='ویرایش';edit.className='secondary';edit.onclick=function(){editing=i;$('filterName').value=f.name;$('filterCode').value=f.code;$('formTitle').textContent='ویرایش فیلتر';$('save').textContent='ذخیره تغییرات';document.querySelector('.add-filter-group').open=true;window.scrollTo(0,0);};
   var del=document.createElement('button');del.textContent='حذف';del.className='danger';del.onclick=function(){
    if(!confirm('فیلتر «'+f.name+'» حذف شود؟'))return;
+   if(filterTabs[f.id])chrome.runtime.sendMessage({type:'REMOVE_MULTI_FILTER',filterId:f.id}).catch(function(){});
    filters.splice(i,1);delete filterTabs[f.id];
    chrome.storage.local.set({filterTabs:filterTabs}).then(persist).then(function(){render();status('فیلتر حذف شد.');});
   };
