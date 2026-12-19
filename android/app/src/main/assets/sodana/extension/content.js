@@ -454,6 +454,11 @@ function ensureMultiDashboard() {
       #tsw-multi-dashboard .tsw-head-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
       #tsw-multi-dashboard .tsw-head button{cursor:pointer;touch-action:auto;color:#F4E7C2;background:#3b3423;border:1px solid #B99B50;border-radius:6px;padding:4px 7px;font:11px Tahoma,Arial,sans-serif;white-space:nowrap}
       #tsw-multi-dashboard .tsw-head button[aria-pressed="true"]{background:#D6B65C;color:#211d12;border-color:#F0D47D}
+      #tsw-multi-dashboard .tsw-tools{position:absolute;z-index:50;left:12px;top:58px;min-width:190px;padding:9px;display:none;grid-template-columns:1fr 1fr;gap:7px;background:#171717;border:2px solid #D6B65C;border-radius:10px;box-shadow:0 5px 20px #000c}
+      #tsw-multi-dashboard .tsw-tools.tsw-tools-open{display:grid}
+      #tsw-multi-dashboard .tsw-tools button{min-height:36px;padding:7px 8px;background:#353535;border:1px solid #B99B50;border-radius:7px;color:#F4E7C2;font:12px Tahoma,Arial,sans-serif}
+      #tsw-multi-dashboard .tsw-tools button:active{background:#D6B65C;color:#211d12}
+      #tsw-multi-dashboard .tsw-tools-hint{grid-column:1/-1;color:#D8CBA9;font-size:10px;text-align:center;padding-top:2px}
       #tsw-multi-dashboard .tsw-body{overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:10px;min-height:0;background:#252525}
       #tsw-multi-dashboard .tsw-body.tsw-layout-vertical{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start;align-items:start;gap:10px}
       #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal{display:flex;flex-direction:column}
@@ -490,6 +495,15 @@ function ensureMultiDashboard() {
       @media(max-width:520px){#tsw-multi-dashboard .tsw-body.tsw-layout-vertical{grid-template-columns:minmax(0,1fr)}#tsw-multi-dashboard .tsw-head-title{display:none}}
     </style>
     <div class="tsw-head"><div class="tsw-brand"><img alt="SODANA" src="${SODANA_DASHBOARD_LOGO}"><small>STOCK MARKET MONITOR</small></div><span class="tsw-head-title">خروجی زنده پایش فیلترها</span><div class="tsw-head-actions"><button type="button" data-action="mode-vertical" aria-pressed="true">عمودی</button><button type="button" data-action="mode-horizontal" aria-pressed="false">افقی</button><button type="button" data-action="export-excel" title="دریافت خروجی اکسل">اکسل</button><button type="button" data-action="collapse" title="کمینه‌سازی">−</button><button type="button" data-action="close" title="بستن">×</button></div></div>
+    <div class="tsw-tools" role="group" aria-label="ابزارهای پنل شناور">
+      <button type="button" data-action="mode-vertical">نمایش عمودی</button>
+      <button type="button" data-action="mode-horizontal">نمایش افقی</button>
+      <button type="button" data-action="export-excel">خروجی اکسل</button>
+      <button type="button" data-action="collapse">کمینه‌سازی پنل</button>
+      <button type="button" data-action="close">پنهان‌کردن پنل</button>
+      <button type="button" data-action="stop-monitor">توقف پایش</button>
+      <div class="tsw-tools-hint">برای بستن این کادر، بیرون آن را لمس کن.</div>
+    </div>
     <div class="tsw-body"></div>
     <div class="tsw-resize-handle tsw-resize-n" data-resize="n" title="تغییر اندازه از بالا"></div>
     <div class="tsw-resize-handle tsw-resize-s" data-resize="s" title="تغییر اندازه از پایین"></div>
@@ -602,11 +616,25 @@ function ensureMultiDashboard() {
     });
   });
   root.addEventListener("keyup", saveDashboardSize);
+  const tools = root.querySelector(".tsw-tools");
+  const openTools = () => tools.classList.add("tsw-tools-open");
+  const closeTools = () => tools.classList.remove("tsw-tools-open");
+  root.querySelector(".tsw-body").addEventListener("pointerup", event => {
+    if (event.target.closest(".tsw-symbol,.tsw-sheet-head,button,a,input")) return;
+    openTools();
+  });
+  document.addEventListener("pointerup", event => {
+    if (!root.isConnected || !tools.classList.contains("tsw-tools-open")) return;
+    if (root.contains(event.target)) return;
+    closeTools();
+  }, true);
   root.addEventListener("click", event => {
     const action = event.target ? event.target.getAttribute("data-action") : null;
+    if (action) closeTools();
     if (action === "collapse") root.classList.toggle("tsw-collapsed");
     if (action === "close") root.style.display = "none";
     if (action === "export-excel") exportMultiDashboardToExcel();
+    if (action === "stop-monitor") chrome.runtime.sendMessage({type:"STOP_MULTI_MONITOR"}).catch(() => {});
     if (action === "mode-vertical" || action === "mode-horizontal") {
       const mode = action === "mode-horizontal" ? "horizontal" : "vertical";
       const body = root.querySelector(".tsw-body");
@@ -796,10 +824,10 @@ function sendSnapshotFor(filter, snapshot) {
     observedAt: Date.now()
   }).catch(() => {});
 }
-async function waitForStableSnapshot(timeout = 12000) {
+async function waitForStableSnapshot(timeout = 5000) {
   // TSETMC refreshes the watchlist asynchronously after a filter is selected.
   // Wait before reading, then require repeated identical valid snapshots.
-  await sleep(1500);
+  await sleep(650);
   const startedAt = Date.now();
   let lastSignature = null;
   let stableSince = 0;
@@ -820,14 +848,14 @@ async function waitForStableSnapshot(timeout = 12000) {
         stableCount = 1;
       }
       lastValid = snapshot;
-      if (stableCount >= 2 && Date.now() - stableSince >= 700) return snapshot;
+      if (stableCount >= 2 && Date.now() - stableSince >= 350) return snapshot;
     } else {
       lastReason = snapshot.reason || lastReason;
       lastSignature = null;
       stableSince = 0;
       stableCount = 0;
     }
-    await sleep(450);
+    await sleep(250);
   }
   // A valid visible watchlist is useful even if TSETMC keeps changing the DOM
   // and the same signature never survives the stability window. Do not discard
@@ -868,7 +896,7 @@ async function runMultiCycle() {
           // automation's final wait completes. Trust the visible watchlist and
           // attempt snapshot recovery for every execution error.
           renderMultiSheet(filter, null, "در حال خواندن خروجی واقعی دیده‌بان...");
-          const recovered = await waitForStableSnapshot(15000);
+          const recovered = await waitForStableSnapshot(6000);
           if (recovered.valid) {
             sendSnapshotFor(filter, recovered);
             renderMultiSheet(filter, null, "خروجی دیده‌بان دریافت و در پنل نمایش داده شد.");
@@ -878,7 +906,7 @@ async function runMultiCycle() {
         }
 
         renderMultiSheet(filter, null, "فیلتر اجرا شد؛ در انتظار به‌روزرسانی خروجی دیده‌بان...");
-        const snapshot = await waitForStableSnapshot(12000);
+        const snapshot = await waitForStableSnapshot(5000);
         if (!snapshot.valid) throw new Error(snapshot.reason || "خروجی معتبر دیده‌بان دریافت نشد.");
         sendSnapshotFor(filter, snapshot);
       } catch (error) {
