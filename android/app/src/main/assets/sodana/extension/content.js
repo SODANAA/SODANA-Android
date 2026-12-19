@@ -28,7 +28,7 @@ function setValue(el, value) {
   if (!el) return false;
   el.focus();
   const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+  const setter = (Object.getOwnPropertyDescriptor(proto, "value") || {}).set;
   if (setter) setter.call(el, value); else el.value = value;
   el.dispatchEvent(new Event("input", { bubbles: true }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -471,11 +471,11 @@ function ensureMultiDashboard() {
   });
   root.addEventListener("keyup", saveDashboardSize);
   root.addEventListener("click", event => {
-    const action = event.target?.getAttribute("data-action");
+    const action = (event.target && event.target.getAttribute)("data-action");
     if (action === "collapse") root.classList.toggle("tsw-collapsed");
     if (action === "close") root.style.display = "none";
     if (action === "export-excel") exportMultiDashboardToExcel();
-    const symbolButton = event.target?.closest?.(".tsw-symbol");
+    const symbolButton = (event.target && event.target.closest ? event.target.closest(".tsw-symbol") : null);
     if (symbolButton) {
       const symbolName = symbolButton.dataset.symbolName || symbolButton.textContent.trim();
       const insCode = symbolButton.dataset.insCode || "";
@@ -503,7 +503,7 @@ async function exportMultiDashboardToExcel() {
     if (sourceSymbols.length) {
       try {
         const result = await chrome.runtime.sendMessage({ type: "RESOLVE_EXPORT_ROWS", rows: sourceSymbols });
-        if (Array.isArray(result?.rows)) symbols = result.rows;
+        if (Array.isArray((result && result.rows))) symbols = result.rows;
       } catch (error) {
         console.warn("Could not resolve symbol links for Excel export", error);
       }
@@ -528,7 +528,7 @@ async function exportMultiDashboardToExcel() {
   const dateParts = new Intl.DateTimeFormat("en-US-u-ca-persian-nu-latn", {
     year: "numeric", month: "2-digit", day: "2-digit"
   }).formatToParts(new Date());
-  const datePart = type => dateParts.find(part => part.type === type)?.value || "00";
+  const datePart = type => (dateParts.find(part => part.type === type) || {}).value || "00";
   const dayNumber = String(Number(datePart("day")));
 
   // Excel 2003 XML (SpreadsheetML): one wide visible column, all remaining
@@ -581,7 +581,7 @@ function renderMultiSheet(filter, snapshot, statusText) {
   const filterIndex = multiFilters.findIndex(item => String(item.id) === String(filter.id));
   sheet.querySelector(".tsw-name").textContent = `فیلتر شماره ${new Intl.NumberFormat("fa-IR").format(filterIndex >= 0 ? filterIndex + 1 : 1)} – ${filter.name}`;
   const state = multiSheetState.get(String(filter.id)) || {};
-  if (snapshot?.valid) {
+  if ((snapshot && snapshot.valid)) {
     state.rows = snapshot.rows || [];
     state.updatedAt = Date.now();
     state.status = snapshot.emptyConfirmed ? "پایش شد؛ نتیجه خالی تأیید شده" : "آخرین خروجی معتبر";
@@ -653,7 +653,7 @@ async function runMultiCycle() {
       if (!multiFilters.some(item => item.id === filter.id)) continue;
       try {
         const result = await executeFilter(filter.name, filter.code);
-        if (!result?.ok) throw new Error(result?.error || "انتخاب فیلتر ناموفق بود");
+        if (!(result && result.ok)) throw new Error((result && result.error) || "انتخاب فیلتر ناموفق بود");
         await sleep(350);
         const snapshot = extractSnapshot();
         sendSnapshotFor(filter, snapshot);
@@ -691,14 +691,14 @@ function startMulti(filters) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type === "START_MULTI_MONITOR") {
+  if ((msg && msg.type) === "START_MULTI_MONITOR") {
     const ok = startMulti(msg.filters);
     sendResponse({ ok, count: multiFilters.length });
     return true;
   }
-  if (msg?.type === "ADD_MULTI_FILTER") {
+  if ((msg && msg.type) === "ADD_MULTI_FILTER") {
     const f = msg.filter;
-    if (!f?.id || !f?.name || !f?.code) {
+    if (!(f && f.id) || !(f && f.name) || !(f && f.code)) {
       sendResponse({ ok: false, error: "اطلاعات فیلتر ناقص است." });
       return true;
     }
@@ -709,9 +709,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ ok: true, count: multiFilters.length });
     return true;
   }
-  if (msg?.type === "REMOVE_MULTI_FILTER") {
+  if ((msg && msg.type) === "REMOVE_MULTI_FILTER") {
     multiFilters = multiFilters.filter(item => item.id !== msg.filterId);
-    const removedSheet = multiDashboard?.querySelector(`[data-filter-id="${CSS.escape(String(msg.filterId))}"]`);
+    const removedSheet = (multiDashboard && multiDashboard.querySelector)(`[data-filter-id="${CSS.escape(String(msg.filterId))}"]`);
     if (removedSheet) removedSheet.remove();
     chrome.runtime.sendMessage({ type: "MONITOR_STOPPED", filterId: msg.filterId }).catch(() => {});
     if (!multiFilters.length) {
@@ -722,7 +722,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ ok: true, count: multiFilters.length });
     return true;
   }
-  if (msg?.type === "STOP_MULTI_MONITOR") {
+  if ((msg && msg.type) === "STOP_MULTI_MONITOR") {
     multiRunning = false;
     for (const filter of multiFilters) chrome.runtime.sendMessage({
       type: "MONITOR_STOPPED", filterId: filter.id
@@ -736,20 +736,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ ok: true });
     return true;
   }
-  if (msg?.type === "EXECUTE_FILTER") {
+  if ((msg && msg.type) === "EXECUTE_FILTER") {
     executeFilter(msg.filterName, msg.code)
       .then(result => sendResponse(result))
       .catch(error => sendResponse({ ok: false, error: error.message }));
     return true;
   }
-  if (msg?.type === "START_MONITOR") {
+  if ((msg && msg.type) === "START_MONITOR") {
     start(msg);
     sendResponse({ ok: true, state: lastScanState });
     return true;
   }
-  if (msg?.type === "STOP_MONITOR") {
+  if ((msg && msg.type) === "STOP_MONITOR") {
     multiRunning = false; multiFilters = []; clearTimeout(multiCycleTimer);
-    const stoppedId = monitor?.filterId;
+    const stoppedId = (monitor && monitor.filterId);
     monitor = null;
     if (timer) clearInterval(timer);
     timer = null;
@@ -757,13 +757,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ ok: true });
     return true;
   }
-  if (msg?.type === "CAPTURE_NOW") {
+  if ((msg && msg.type) === "CAPTURE_NOW") {
     const snapshot = extractSnapshot();
     if (msg.filterId) monitor = { filterId: msg.filterId, filterName: msg.filterName };
     sendResponse({ ok: snapshot.valid, rows: snapshot.rows, emptyConfirmed: snapshot.emptyConfirmed === true, reason: snapshot.reason });
     return true;
   }
-  if (msg?.type === "CHECK_NOW") {
+  if ((msg && msg.type) === "CHECK_NOW") {
     scan();
     sendResponse({ ok: true, state: lastScanState });
     return true;
