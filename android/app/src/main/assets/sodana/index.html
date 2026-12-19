@@ -157,7 +157,11 @@ input{accent-color:#D9A441;width:20px;height:20px}
         var encoded=prefix+btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
         var target='https://old.tsetmc.com/Loader.aspx?ParTree=15131F#tsw='+encoded;
         el('monitorHelp').textContent='اطلاعات '+active.length.toLocaleString('fa-IR')+' فیلتر آماده شد؛ در حال باز کردن TSETMC...';
-        window.location.href=target;
+        if(window.SodanaAndroid&&typeof window.SodanaAndroid.openTsetmc==='function'){
+          window.SodanaAndroid.openTsetmc(encoded);
+        }else{
+          window.location.href=target;
+        }
       }catch(e){el('monitorHelp').textContent='انتقال فیلترها انجام نشد: '+e.message;}
     });
   }
