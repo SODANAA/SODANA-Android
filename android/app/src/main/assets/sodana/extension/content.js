@@ -825,14 +825,16 @@ function renderMultiSheet(filter, snapshot, statusText) {
   const state = multiSheetState.get(String(filter.id)) || {};
   if ((snapshot && snapshot.valid)) {
     state.rows = snapshot.rows || [];
+    state.emptyConfirmed = snapshot.emptyConfirmed === true;
     state.updatedAt = Date.now();
-    state.status = snapshot.emptyConfirmed ? "پایش شد؛ نتیجه خالی تأیید شده" : "آخرین خروجی معتبر";
+    state.status = state.emptyConfirmed ? "پایش شد؛ نتیجه خالی تأیید شده" : "آخرین خروجی معتبر";
     multiSheetState.set(String(filter.id), state);
   }
   if (statusText) state.status = statusText;
   multiSheetState.set(String(filter.id), state);
   const rows = state.rows || [];
-  sheet.classList.toggle("tsw-no-output", rows.length === 0);
+  // Keep the card visible while awaiting its first result; hide only after an empty result is explicitly confirmed.
+  sheet.classList.toggle("tsw-no-output", state.emptyConfirmed === true);
   sheet.querySelector(".tsw-count").textContent = `${new Intl.NumberFormat("fa-IR").format(rows.length)} نماد خروجی`;
   const dateText = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString("fa-IR") : "هنوز خروجی دریافت نشده";
   sheet.querySelector(".tsw-meta").textContent = `${state.status || "در انتظار اولین پایش"} | آخرین به‌روزرسانی: ${dateText}`;
@@ -1087,4 +1089,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 });
-// Android layout initialization parity with iPhone monitor; fixed two-column layout 1.5.0; build marker
+// Android keep pending filter cards visible; hide only confirmed-empty results; fixed two-column layout 1.5.1; build marker
