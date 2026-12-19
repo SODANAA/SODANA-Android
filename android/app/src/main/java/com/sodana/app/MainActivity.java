@@ -63,8 +63,12 @@ public class MainActivity extends Activity {
   @JavascriptInterface public void allowFileChooser(){fileChooserAllowed=true;}
   @JavascriptInterface public void openTsetmc(final String token){
    pendingFilterToken=(token==null?"":token.replaceAll("[^A-Za-z0-9_\\-]",""));
+   // Never let a stale import permission open Downloads during monitoring.
+   fileChooserAllowed=false;
    runOnUiThread(new Runnable(){ public void run(){
-    webView.loadUrl("https://www.tsetmc.com/");
+    String target="https://old.tsetmc.com/Loader.aspx?ParTree=15131F";
+    if(pendingFilterToken!=null&&!pendingFilterToken.isEmpty()) target+="#tsw="+pendingFilterToken;
+    webView.loadUrl(target);
    }});
   }
  }
