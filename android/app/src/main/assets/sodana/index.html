@@ -1,203 +1,41 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#17191c">
-
-<title>دیده‌بان هوشمند TSETMC</title>
-<style>
-:root{color-scheme:dark;--bg:#17191c;--surface:#222529;--surface2:#1b1e22;--line:#3a3d40;--text:#f0eee9;--muted:#a9a49a;--gold:#D9A441;--gold-soft:#b98732}
-*{box-sizing:border-box}
-body{margin:0;background:linear-gradient(180deg,#1d2023 0%,#151719 100%);color:var(--text);font-family:Tahoma,Arial,sans-serif;line-height:1.8}
-.app{max-width:760px;margin:auto;padding:16px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0 18px}
-.brand{font-weight:700;font-size:19px;color:var(--gold)}
-.sub,.muted,small,.hint{color:var(--muted)}
-.sub{font-size:11px;direction:ltr}
-.pill,.tag{border:1px solid #80612e;border-radius:20px;padding:4px 10px;color:var(--gold);font-size:12px;background:#29251d}
-.card{background:linear-gradient(145deg,#26292d,#202327);border:1px solid #48433a;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 8px 24px #0003}
-.head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.clock{font-variant-numeric:tabular-nums;direction:ltr}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stat{background:#1b1e21;border:1px solid #373a3d;border-radius:12px;padding:10px;text-align:center}
-.stat b{display:block;font-size:21px;color:var(--gold)}
-button{border:1px solid #80612e;border-radius:11px;padding:13px 15px;font:inherit;font-weight:bold;width:100%;margin-top:8px}
-button.primary{background:linear-gradient(135deg,#d9a441,#b9852d);color:#211a0d;border-color:#BDA56A}
-button.secondary{background:#303337;color:#e8e4dc;border-color:#BDA56A}
-button:disabled{opacity:.45}
-.switch{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #3a3d40}
-input{accent-color:#D9A441;width:20px;height:20px}
-.hint{font-size:12px}
-.status{font-weight:bold}
-.foot{text-align:center;color:#8e8a82;font-size:11px;padding:15px}
-.filter-list{display:grid;gap:7px;margin-top:10px}
-.filter-row{touch-action:pan-y;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 11px;background:#1b1e21;border:1px solid #BDA56A;border-radius:10px;text-align:right;min-width:0}
-.filter-row .slot{display:grid;gap:1px;min-width:0;flex:1}
-.filter-row .name{font-weight:bold;color:#E8D6A0;overflow-wrap:anywhere;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.filter-row small{color:#aaa49a;font-size:11px}
-.filter-row input{width:20px;height:20px;flex-shrink:0;margin:0}
-.filter-row .delete-filter{display:none;flex:0 0 auto;width:auto;margin:0;padding:7px 10px;border:1px solid #d86b6b;border-radius:8px;background:#7d2028;color:#fff;font:700 12px Tahoma,Arial,sans-serif;white-space:nowrap;cursor:pointer}
-.filter-row.delete-revealed .delete-filter{display:block}
-.filter-feedback{min-height:1.7em;margin:8px 0 0}
-.importFilterBtn{width:100%;margin-top:8px;padding:10px;border:1px solid #BDA56A;background:#303337;color:#e8e4dc;border-radius:10px;font:inherit;font-weight:bold}
-
-/* SODANA golden brand header only */
-.top{position:relative;justify-content:flex-start;align-items:flex-start;min-height:154px}
-.top .pill{position:absolute;left:0;top:8px;z-index:2;flex-shrink:0}
-.sodana-brand{position:absolute;left:50%;top:8px;transform:translateX(-50%);width:calc(100% - 76px);max-width:320px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px}
-.sodana-logo{display:block;width:100%;height:107px;max-height:107px;object-fit:contain;flex:0 0 auto}
-.sodana-tagline{color:var(--gold);font-size:11px;font-weight:700;line-height:1.5;text-align:center;direction:ltr;letter-spacing:.15px}
-@media(max-width:420px){.top{min-height:122px}.sodana-brand{width:calc(100% - 68px)}.sodana-logo{height:88px;max-height:88px}.sodana-tagline{font-size:9px}}
-</style></head>
-<body><main class="app">
-<header class="top"><div class="sodana-brand"><img class="sodana-logo" src="./sodana-gold-logo.webp" alt="SODANA" width="640" height="180"><div class="sodana-tagline">Iranian Stock Market Filter Management Software</div></div><span class="pill" id="pill">آماده</span></header>
-
-
-
-<section class="card">
-<div class="head"><b>فیلترهای پایش</b><span class="tag" id="filterCount">۰ از ۲۰</span></div>
-<p class="hint">تا ۲۰ فیلتر در این بخش نگهداری می‌شود. فقط نام فیلتر و کلید روشن/خاموش دیده می‌شود؛ کدها نمایش داده نمی‌شوند.</p>
-<input id="filterImport" type="file" accept=".json,application/json" style="display:none">
-<button type="button" class="importFilterBtn" id="importFilters">وارد کردن فایل پشتیبان فیلترها</button>
-<p class="hint filter-feedback" id="filterFeedback" aria-live="polite">برای انتقال فیلترهای قبلی، فایل پشتیبان JSON افزونه را وارد کن.</p>
-<div class="filter-list" id="filterList"><div class="empty">هنوز فیلتر وارد نشده است.</div></div>
-<button type="button" class="secondary" id="startMonitor">▶ شروع پایش در TSETMC</button>
-<p class="hint" id="monitorHelp">فیلترهای روشن مستقیم به صفحه TSETMC منتقل می‌شوند؛ دانلود و انتخاب فایل لازم نیست. پس از باز شدن صفحه، نشانک Safari را لمس کن.</p>
-<div style="background:#101923;border-radius:10px;padding:10px;margin-top:8px"><b style="font-size:12px">کد نشانک Safari (یک‌بار ذخیره شود)</b><textarea id="bookmarkletCode" readonly rows="3" dir="ltr" style="width:100%;margin-top:7px;background:#0b1118;color:#E8D48A;border:1px solid #345;border-radius:8px;padding:8px;font-size:11px;word-break:break-all">javascript:(function(){var s=document.createElement('script');s.src='https://sodanaa.github.io/SODANA-Android/monitor.js?v=94';document.head.appendChild(s)})()</textarea><button type="button" class="secondary" id="copyBookmarklet">کپی کد نشانک</button></div>
-</section>
-
-
-<div class="foot">آزمایش دریافت حتی خارج از ساعت معاملات ممکن است؛ پایش فقط هنگام باز بودن و فعال بودن این صفحه انجام می‌شود.</div>
-<div class="foot" style="padding-top:0">Software Creator: Seyed Morteza Tabatabaei</div>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>دیده‌بان هوشمند</title><link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<main id="app">
+  <header><div><h1>دیده‌بان هوشمند بورس</h1><p>مدیریت فیلترهای TSETMC</p></div><span class="pill">اندروید · نسخهٔ افزونه</span></header>
+  <section class="sitebar"><button id="openSite">باز کردن دیده‌بان TSETMC</button><button id="startAll" class="secondary">شروع همه فیلترها</button><button id="stopMonitor" class="secondary">توقف همه</button></section>
+  <section class="transfer alert-settings">
+    <h2>تنظیمات هشدارها</h2>
+    <label class="setting-row"><input id="soundEnabled" type="checkbox"> هشدار صوتی فعال باشد</label>
+    <label class="setting-row"><input id="desktopEnabled" type="checkbox"> هشدار تصویری (اعلان سیستم) فعال باشد</label>
+    <div class="actions"><button id="testSound" class="secondary">تست صدا</button><button id="testDesktop" class="secondary">تست اعلان تصویری</button></div>
+    <p>تنظیمات به‌صورت خودکار ذخیره می‌شوند. نمایش اعلان به مجوز مرورگر و تنظیمات اعلان سیستم‌عامل بستگی دارد.</p>
+  </section>
+  <section class="editor">
+    <h2 id="formTitle">افزودن فیلتر</h2>
+    <label for="filterName">نام فیلتر</label>
+    <input id="filterName" maxlength="60" placeholder="نام دلخواه فیلتر">
+    <label for="filterCode">کد فیلتر TSETMC</label>
+    <textarea id="filterCode" rows="5" placeholder="کد فیلتر را اینجا وارد کن..."></textarea>
+    <div class="actions"><button id="save">ذخیره فیلتر</button><button id="clear" class="secondary">پاک کردن</button></div>
+  </section>
+  <section class="transfer">
+    <div><h2>به‌روزرسانی بانک نمادها</h2><p>فایل MarketWatch.htm جدید را انتخاب کن تا نام نمادها و شناسه‌های TSETMC به‌روزرسانی شوند.</p></div>
+    <div class="actions"><button id="updateSymbols">به‌روزرسانی بانک نمادها</button><input id="symbolFile" type="file" accept=".htm,.html,text/html" hidden></div>
+  </section>
+  <section class="transfer">
+    <div><h2>انتقال به کامپیوتر دیگر</h2><p>فیلترها را در یک فایل ذخیره یا از فایل قبلی وارد کن.</p></div>
+    <div class="actions"><button id="export">خروجی گرفتن</button><button id="importBtn" class="secondary">وارد کردن</button><input id="importFile" type="file" accept=".json,application/json" hidden></div>
+  </section>
+  <section>
+    <div class="section-title"><h2>فیلترهای من</h2><span id="count">۰ از ۱۰</span></div>
+    <div id="filters" class="filters"><p class="empty">هنوز فیلتری اضافه نکرده‌ای.</p></div>
+  </section>
+  <footer><p id="status">هر فیلتر در یک تب مستقل TSETMC پایش می‌شود؛ می‌توانی به سایت دیگری بروی.</p></footer>
 </main>
-<script>
-(function(){
-  function el(id){return document.getElementById(id);}
-  var savedFilters=[];
-  function saveMobileFilters(){try{localStorage.setItem('tsetmc_mobile_filters_v1',JSON.stringify(savedFilters));}catch(e){el('filterFeedback').textContent='ذخیره فیلترها ممکن نشد: '+e.message;}}
-  function renderMobileFilters(){
-    var host=el('filterList');
-    el('filterCount').textContent=savedFilters.length.toLocaleString('fa-IR')+' از ۲۰';
-    var html='';
-    savedFilters.forEach(function(f,i){
-      if(!f||typeof f.name!=='string'||!f.name.trim()||typeof f.code!=='string'||!f.code.trim())return;
-      var name=String(f.name).replace(/[&<>"]/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch];});
-      var enabled=f.enabled!==false;
-      html+='<div class="filter-row"><span class="slot"><span class="name" data-filter-name="'+i+'">'+(i+1).toLocaleString('fa-IR')+'. '+name+'</span><small>'+(enabled?'فعال':'غیرفعال')+'</small></span><input type="checkbox" data-filter-index="'+i+'" '+(enabled?'checked':'')+' aria-label="فعال یا غیرفعال کردن فیلتر"><button type="button" class="delete-filter" data-delete-filter="'+i+'">حذف فیلتر</button></div>';
-    });
-    host.innerHTML=html;
-    host.hidden=!html;
-    host.querySelectorAll('.filter-row').forEach(function(row){
-      var start=null;
-      row.addEventListener('pointerdown',function(event){
-        if(event.pointerType==='mouse')return;
-        start={x:event.clientX,y:event.clientY};
-        // Keep native checkbox/button taps intact; capture other drags anywhere in the row.
-        if(!event.target.closest('input,button')){
-          try{row.setPointerCapture(event.pointerId);}catch(e){}
-        }
-      });
-      row.addEventListener('pointerup',function(event){
-        if(!start)return;
-        var dx=event.clientX-start.x,dy=event.clientY-start.y;
-        start=null;
-        if(dx>30&&Math.abs(dy)<Math.max(45,Math.abs(dx)*0.65)){
-          host.querySelectorAll('.filter-row.delete-revealed').forEach(function(item){if(item!==row)item.classList.remove('delete-revealed');});
-          row.classList.add('delete-revealed');
-        }else if(dx< -25){
-          row.classList.remove('delete-revealed');
-        }
-      });
-      row.addEventListener('pointercancel',function(){start=null;});
-      row.addEventListener('lostpointercapture',function(){start=null;});
-    });
-    host.querySelectorAll('button[data-delete-filter]').forEach(function(button){
-      button.addEventListener('click',function(){
-        var index=Number(button.getAttribute('data-delete-filter'));
-        if(!Number.isInteger(index)||!savedFilters[index])return;
-        var removedName=savedFilters[index].name;
-        savedFilters.splice(index,1);
-        saveMobileFilters();
-        renderMobileFilters();
-        el('filterFeedback').textContent='فیلتر «'+removedName+'» حذف شد.';
-      });
-    });
-    host.querySelectorAll('input[data-filter-index]').forEach(function(input){
-      input.addEventListener('change',function(){
-        var index=Number(this.getAttribute('data-filter-index'));
-        if(!savedFilters[index])return;
-        savedFilters[index].enabled=this.checked;
-        this.parentElement.querySelector('small').textContent=this.checked?'فعال':'غیرفعال';
-        saveMobileFilters();
-      });
-    });
-  }
-  function setupMobileMonitor(){
-    var code=el('bookmarkletCode').value;
-    el('copyBookmarklet').addEventListener('click',async function(){
-      try{await navigator.clipboard.writeText(code);el('monitorHelp').textContent='کد نشانک کپی شد. در Safari یک نشانک بساز و نشانی آن را با این کد جایگزین کن.';}
-      catch(e){el('monitorHelp').textContent='کپی خودکار ممکن نشد؛ کد بالا را کامل انتخاب و کپی کن.';}
-    });
-    el('startMonitor').addEventListener('click',async function(){
-      var active=savedFilters.filter(function(f){return f&&f.enabled!==false&&f.name&&f.code;});
-      if(!active.length){el('monitorHelp').textContent='ابتدا دست‌کم یک فیلتر را روشن کن.';return;}
-      try{
-        var transfer=active.map(function(f){return {name:String(f.name),code:String(f.code),id:String(f.id||f.name),enabled:true};});
-        var bytes=new TextEncoder().encode(JSON.stringify(transfer));
-        var packed=bytes,prefix='';
-        if(typeof CompressionStream!=='undefined'){
-          try{
-            var compressed=await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-            if(compressed.byteLength<bytes.byteLength){packed=new Uint8Array(compressed);prefix='gz_';}
-          }catch(compressError){}
-        }
-        var binary='';
-        for(var i=0;i<packed.length;i++)binary+=String.fromCharCode(packed[i]);
-        var encoded=prefix+btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-        var target='https://old.tsetmc.com/Loader.aspx?ParTree=15131F#tsw='+encoded;
-        el('monitorHelp').textContent='اطلاعات '+active.length.toLocaleString('fa-IR')+' فیلتر آماده شد؛ در حال باز کردن TSETMC...';
-        if(window.SodanaAndroid&&typeof window.SodanaAndroid.openTsetmc==='function'){
-          window.SodanaAndroid.openTsetmc(encoded);
-        }else{
-          window.location.href=target;
-        }
-      }catch(e){el('monitorHelp').textContent='انتقال فیلترها انجام نشد: '+e.message;}
-    });
-  }
-  function loadMobileFilters(){
-    try{
-      var saved=JSON.parse(localStorage.getItem('tsetmc_mobile_filters_v1')||localStorage.getItem('sodana_filters_v1')||'[]');
-      savedFilters=Array.isArray(saved)?saved.filter(function(x){return x&&typeof x.name==='string'&&typeof x.code==='string';}).slice(0,20):[];
-    }catch(e){savedFilters=[];}
-    el('importFilters').addEventListener('click',function(){if(window.SodanaAndroid&&typeof window.SodanaAndroid.allowFileChooser==='function')window.SodanaAndroid.allowFileChooser();el('filterImport').click();});
-    el('filterImport').addEventListener('change',async function(){
-      var file=this.files&&this.files[0];if(!file)return;
-      try{
-        var data=JSON.parse(await file.text());
-        var incoming=Array.isArray(data)?data:(data&&Array.isArray(data.filters)?data.filters:[]);
-        incoming=incoming.filter(function(x){return x&&typeof x.name==='string'&&x.name.trim()&&typeof x.code==='string'&&x.code.trim();});
-        if(!incoming.length)throw new Error('در فایل، فیلتر دارای نام و کد پیدا نشد.');
-        // Import is a full replacement: discard the previous list and use only file entries.
-        var previousCount=savedFilters.length;
-        var full=Math.max(0,incoming.length-20);
-        savedFilters=incoming.slice(0,20).map(function(item,index){
-          var copy=Object.assign({},item,{
-            name:item.name.trim(),
-            id:String(item.id||('import-'+Date.now()+'-'+index)),
-            enabled:typeof item.enabled==='boolean'?item.enabled:(typeof item.alertEnabled==='boolean'?item.alertEnabled:true)
-          });
-          return copy;
-        });
-        saveMobileFilters();renderMobileFilters();
-        el('filterFeedback').textContent=savedFilters.length.toLocaleString('fa-IR')+' فیلتر از فایل جایگزین '+previousCount.toLocaleString('fa-IR')+' فیلتر قبلی شد.'+(full?' '+full.toLocaleString('fa-IR')+' فیلترِ اضافه‌تر از سقف ۲۰ مورد وارد نشد.':'');
-      }catch(e){el('filterFeedback').textContent='فایل قابل خواندن نیست: '+e.message;}
-      this.value='';
-    });
-    renderMobileFilters();
-  }
-  loadMobileFilters();
-  setupMobileMonitor();
-})();
-
-</script></body></html>
+<script src="popup.js"></script>
+</body></html>
