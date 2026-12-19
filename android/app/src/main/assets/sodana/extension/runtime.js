@@ -41,6 +41,6 @@ var chromeShim={
  notifications:{onClicked:{addListener:function(fn){clickedBus.addListener(fn);}},onClosed:{addListener:function(fn){closedBus.addListener(fn);}},create:function(id,opt,cb){return nativeNotify(id,opt,cb);},clear:function(id,cb){closedBus.dispatch(id);if(cb)cb(true);return Promise.resolve(true);}},
  offscreen:{createDocument:function(){return Promise.resolve();}}
 };
-window.chrome=chromeShim;
+var targetChrome=window.chrome;if(!targetChrome){targetChrome={};try{Object.defineProperty(window,'chrome',{value:targetChrome,writable:true,configurable:true});}catch(e){window.chrome=targetChrome;}}Object.keys(chromeShim).forEach(function(k){targetChrome[k]=chromeShim[k];});
 window.__sodanaSendRuntimeMessage=sendMessage;
 })();
