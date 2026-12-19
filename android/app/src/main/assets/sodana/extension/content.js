@@ -441,6 +441,9 @@ function ensureMultiDashboard() {
   const root = document.createElement("section");
   root.id = "tsw-multi-dashboard";
   root.dir = "rtl";
+  // Match the iPhone monitor: activate vertical layout synchronously before rendering.
+  // Do not wait for chrome.storage, because a fresh install may not have a settings key.
+  root.classList.add("tsw-layout-vertical");
   root.innerHTML = `
     <style>
       #tsw-multi-dashboard{position:fixed;z-index:2147483647;left:12px;bottom:12px;width:80vw;height:80vh;min-width:260px;min-height:180px;max-width:calc(100vw - 24px);max-height:90vh;resize:none;overflow:hidden;background:#252525;color:#F0F0F0;border:1px solid #C5A65A;border-radius:13px;box-shadow:0 6px 26px #000b,0 0 0 1px #8e753b;font:13px Tahoma,Arial,sans-serif;display:flex;flex-direction:column}
@@ -712,7 +715,8 @@ function ensureMultiDashboard() {
       chrome.runtime.sendMessage({ type: "OPEN_SYMBOL", symbol: { name: symbolName, insCode } }).catch(() => {});
     }
   });
-  chrome.storage.local.get("settings").then(({settings = {}}) => {
+  chrome.storage.local.get("settings").then(({settings} = {}) => {
+    settings = settings || {};
     const mode = settings.dashboardDisplayMode === "horizontal" ? "horizontal" : "vertical";
     root.classList.toggle("tsw-layout-horizontal", mode === "horizontal");
     root.classList.toggle("tsw-layout-vertical", mode === "vertical");
@@ -1083,4 +1087,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 });
-// Android fixed two-column layout build 1.4.9
+// Android layout initialization parity with iPhone monitor; fixed two-column layout 1.5.0
