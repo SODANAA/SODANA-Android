@@ -460,21 +460,21 @@ function ensureMultiDashboard() {
       #tsw-multi-dashboard .tsw-tools button:active{background:#D6B65C;color:#211d12}
       #tsw-multi-dashboard .tsw-tools-hint{grid-column:1/-1;color:#D8CBA9;font-size:10px;text-align:center;padding-top:2px}
       #tsw-multi-dashboard .tsw-body{overflow-y:auto;overflow-x:hidden;padding:8px;display:flex;flex-direction:column;gap:10px;min-height:0;background:#252525}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-vertical{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;align-items:start;gap:10px}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal{display:flex;flex-direction:column}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-vertical .tsw-sheet.tsw-no-output{display:none!important}
+      #tsw-multi-dashboard.tsw-layout-vertical .tsw-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row;align-content:start;align-items:stretch;column-gap:10px;row-gap:0;margin:0;min-width:0}
+      #tsw-multi-dashboard.tsw-layout-horizontal .tsw-results{display:flex;flex-direction:column;gap:7px;min-width:0}
+      #tsw-multi-dashboard.tsw-layout-vertical .tsw-sheet.tsw-no-output{display:none!important}
       #tsw-multi-dashboard .tsw-sheet{background:#353535;border:1px solid #B99B50;border-radius:10px;overflow:visible;flex:0 0 auto;min-width:0;color:#F0F0F0;box-shadow:0 2px 8px #0006}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal .tsw-sheet{width:100%;display:flex;flex-direction:row;direction:rtl;align-items:stretch}
+      #tsw-multi-dashboard.tsw-layout-horizontal .tsw-sheet{width:100%;display:flex;flex-direction:row;direction:rtl;align-items:stretch}
       #tsw-multi-dashboard .tsw-sheet-head{padding:7px 10px 6px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:bold;line-height:1.5;background:linear-gradient(100deg,#252525,#3b3423);border-bottom:1px solid #9E8547}
       #tsw-multi-dashboard .tsw-name{display:flex;align-items:center;justify-content:center;overflow:hidden;text-overflow:ellipsis;white-space:normal;color:#E4C56D;text-align:center;font-size:13px;font-weight:bold;line-height:1.5;flex:1;min-width:0}
       #tsw-multi-dashboard .tsw-count{display:block;color:#E8D6A0;font-size:11px;white-space:nowrap}
       #tsw-multi-dashboard .tsw-meta{padding:5px 10px;color:#D8CBA9;font-size:10px;line-height:1.6;border-bottom:1px solid #8f773d;overflow-wrap:anywhere}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal .tsw-sheet-head{flex:0 0 30%;max-width:38%;padding:7px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-bottom:0;border-left:2px solid #D5B45D}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal .tsw-meta{display:none}
+      #tsw-multi-dashboard.tsw-layout-horizontal .tsw-sheet-head{flex:0 0 30%;max-width:38%;padding:7px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-bottom:0;border-left:2px solid #D5B45D}
+      #tsw-multi-dashboard.tsw-layout-horizontal .tsw-meta{display:none}
       #tsw-multi-dashboard .tsw-symbols{padding:8px 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));align-items:stretch;gap:7px;min-height:34px;height:auto;flex:1;min-width:0}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal .tsw-symbols{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:7px}
+      #tsw-multi-dashboard.tsw-layout-horizontal .tsw-symbols{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:7px}
       #tsw-multi-dashboard .tsw-symbol{display:flex;width:auto;min-width:0;min-height:38px;padding:7px 6px;align-items:center;justify-content:center;text-align:center;white-space:normal;overflow-wrap:anywhere;background:#242424;border:1px solid #D5B45D;border-radius:11px;font-family:Tahoma,Arial,sans-serif;font-size:13px;line-height:1.5;font-weight:800;color:#E8D6A0;cursor:pointer;box-sizing:border-box}
-      #tsw-multi-dashboard .tsw-body.tsw-layout-horizontal .tsw-symbol{flex:0 0 auto;width:max-content;min-width:64px;max-width:180px;white-space:nowrap;overflow-wrap:normal}
+      #tsw-multi-dashboard.tsw-layout-horizontal .tsw-symbol{flex:0 0 auto;width:max-content;min-width:64px;max-width:180px;white-space:nowrap;overflow-wrap:normal}
       #tsw-multi-dashboard .tsw-symbol:hover{background:#3a3323;border-color:#F2D27A;border-width:2px}
       #tsw-multi-dashboard .tsw-symbol:focus{outline:2px solid #E2C46E;outline-offset:1px}
       #tsw-multi-dashboard .tsw-empty{padding:8px 9px;color:#D8CBA9;font-size:11px}
@@ -508,7 +508,7 @@ function ensureMultiDashboard() {
       <button type="button" data-action="stop-monitor">توقف پایش</button>
       <div class="tsw-tools-hint">برای بستن این کادر، بیرون آن را لمس کن.</div>
     </div>
-    <div class="tsw-body"></div>
+    <div class="tsw-body"><div class="tsw-results"></div></div>
     <div class="tsw-resize-handle tsw-resize-n" data-resize="n" title="تغییر اندازه از بالا"></div>
     <div class="tsw-resize-handle tsw-resize-s" data-resize="s" title="تغییر اندازه از پایین"></div>
     <div class="tsw-resize-handle tsw-resize-e" data-resize="e" title="تغییر اندازه از راست"></div>
@@ -696,11 +696,8 @@ function ensureMultiDashboard() {
     if (action === "stop-monitor" && window.SodanaAndroid && SodanaAndroid.stopMonitoring) SodanaAndroid.stopMonitoring();
     if (action === "mode-vertical" || action === "mode-horizontal") {
       const mode = action === "mode-horizontal" ? "horizontal" : "vertical";
-      const body = root.querySelector(".tsw-body");
-      body.classList.toggle("tsw-layout-horizontal", mode === "horizontal");
-      body.classList.toggle("tsw-layout-vertical", mode === "vertical");
-      body.style.display = mode === "vertical" ? "grid" : "flex";
-      body.style.gridTemplateColumns = mode === "vertical" ? "repeat(3, minmax(0, 1fr))" : "";
+      root.classList.toggle("tsw-layout-horizontal", mode === "horizontal");
+      root.classList.toggle("tsw-layout-vertical", mode === "vertical");
       root.querySelectorAll('[data-action="mode-vertical"],[data-action="mode-horizontal"]').forEach(button => {
         button.setAttribute("aria-pressed", String(button.getAttribute("data-action") === action));
       });
@@ -717,11 +714,8 @@ function ensureMultiDashboard() {
   });
   chrome.storage.local.get("settings").then(({settings = {}}) => {
     const mode = settings.dashboardDisplayMode === "horizontal" ? "horizontal" : "vertical";
-    const body = root.querySelector(".tsw-body");
-    body.classList.toggle("tsw-layout-horizontal", mode === "horizontal");
-    body.classList.toggle("tsw-layout-vertical", mode === "vertical");
-    body.style.display = mode === "vertical" ? "grid" : "flex";
-    body.style.gridTemplateColumns = mode === "vertical" ? "repeat(3, minmax(0, 1fr))" : "";
+    root.classList.toggle("tsw-layout-horizontal", mode === "horizontal");
+    root.classList.toggle("tsw-layout-vertical", mode === "vertical");
     root.querySelectorAll('[data-action="mode-vertical"],[data-action="mode-horizontal"]').forEach(button =>
       button.setAttribute("aria-pressed", String(button.getAttribute("data-action") === "mode-" + mode))
     );
@@ -813,7 +807,7 @@ async function exportMultiDashboardToExcel() {
 function renderMultiSheet(filter, snapshot, statusText) {
   const root = ensureMultiDashboard();
   root.style.display = "flex";
-  const body = root.querySelector(".tsw-body");
+  const body = root.querySelector(".tsw-results");
   let sheet = [...body.children].find(el => el.dataset.filterId === String(filter.id));
   if (!sheet) {
     sheet = document.createElement("article");
@@ -869,7 +863,7 @@ function renderMultiSheet(filter, snapshot, statusText) {
 }
 function prepareMultiDashboard(filters) {
   const root = ensureMultiDashboard();
-  const body = root.querySelector(".tsw-body");
+  const body = root.querySelector(".tsw-results");
   const keep = new Set(filters.map(f => String(f.id)));
   [...body.children].forEach(el => { if (!keep.has(el.dataset.filterId)) el.remove(); });
   filters.forEach(filter => renderMultiSheet(filter));
