@@ -144,7 +144,7 @@ async function executeFilter(name, code) {
     const y = rect.top + rect.height / 2;
     const target = folderDoc.elementFromPoint(x, y) || folder;
     const view = folderDoc.defaultView;
-    ["pointerdown","mousedown","pointerup","mouseup","click"].forEach(type => {
+    ["pointerdown","mousedown","pointerup","mouseup"].forEach(type => {
       let event;
       if (type.indexOf("pointer") === 0 && view.PointerEvent) {
         event = new view.PointerEvent(type, {bubbles:true,cancelable:true,view,clientX:x,clientY:y,pointerId:1,pointerType:"mouse",isPrimary:true});
@@ -153,7 +153,7 @@ async function executeFilter(name, code) {
       }
       target.dispatchEvent(event);
     });
-    folder.click();
+    target.click();
     editor = await waitFor(findEditor, 20000);
   }
 
