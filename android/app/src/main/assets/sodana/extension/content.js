@@ -486,7 +486,7 @@ function ensureMultiDashboard() {
   return root;
 }
 async function exportMultiDashboardToExcel() {
-  const xmlEscape = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  const xmlEscape = value => String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
   const rows = [];
   for (const [index, filter] of multiFilters.entries()) {
@@ -594,7 +594,7 @@ function renderMultiSheet(filter, snapshot, statusText) {
   const dateText = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString("fa-IR") : "هنوز خروجی دریافت نشده";
   sheet.querySelector(".tsw-meta").textContent = `${state.status || "در انتظار اولین پایش"} | آخرین به‌روزرسانی: ${dateText}`;
   const symbols = sheet.querySelector(".tsw-symbols");
-  symbols.replaceChildren();
+  while (symbols.firstChild) symbols.removeChild(symbols.firstChild);
   if (!rows.length) {
     const empty = document.createElement("div");
     empty.className = "tsw-empty";
@@ -643,22 +643,61 @@ function sendSnapshotFor(filter, snapshot) {
     observedAt: Date.now()
   }).catch(() => {});
 }
+async function waitForStableSnapshot(timeout = 18000) {
+  // TSETMC refreshes the watchlist asynchronously after a filter is selected.
+  // Wait before reading, then require repeated identical valid snapshots.
+  await sleep(2200);
+  const startedAt = Date.now();
+  let lastSignature = null;
+  let stableSince = 0;
+  let stableCount = 0;
+  let lastReason = "خروجی دیده‌بان هنوز آماده نیست.";
+  let lastValid = null;
+  while (Date.now() - startedAt < timeout) {
+    const snapshot = extractSnapshot();
+    if (snapshot.valid) {
+      const signature = (snapshot.rows || []).map(row =>
+        String(row.insCode || normalizeSymbolText(row.name))
+      ).sort().join("\u001f");
+      if (signature === lastSignature) {
+        stableCount++;
+      } else {
+        lastSignature = signature;
+        stableSince = Date.now();
+        stableCount = 1;
+      }
+      lastValid = snapshot;
+      if (stableCount >= 2 && Date.now() - stableSince >= 1000) return snapshot;
+    } else {
+      lastReason = snapshot.reason || lastReason;
+      lastSignature = null;
+      stableSince = 0;
+      stableCount = 0;
+    }
+    await sleep(650);
+  }
+  if (lastValid) return { valid: false, rows: [], reason: "نتیجه پس از ثبت فیلتر پایدار نشد؛ آخرین وضعیت: " + lastValid.reason };
+  return { valid: false, rows: [], reason: lastReason };
+}
 async function runMultiCycle() {
   if (!multiRunning || multiBusy || !multiFilters.length) return;
   multiBusy = true;
   try {
-    // Each saved TSETMC filter is selected in turn in the same page.
+    // One filter at a time: submit/select, wait for a stable watchlist result,
+    // publish that result, and only then continue to the next filter.
     for (const filter of [...multiFilters]) {
       if (!multiRunning) break;
       if (!multiFilters.some(item => item.id === filter.id)) continue;
       try {
+        renderMultiSheet(filter, null, "در حال باز کردن پوشه فیلتر و ثبت کد...");
         const result = await executeFilter(filter.name, filter.code);
-        if (!(result && result.ok)) throw new Error((result && result.error) || "انتخاب فیلتر ناموفق بود");
-        await sleep(350);
-        const snapshot = extractSnapshot();
+        if (!(result && result.ok)) throw new Error((result && result.error) || "ثبت یا انتخاب فیلتر ناموفق بود");
+        renderMultiSheet(filter, null, "فیلتر ثبت شد؛ در انتظار به‌روزرسانی خروجی دیده‌بان...");
+        const snapshot = await waitForStableSnapshot(18000);
+        if (!snapshot.valid) throw new Error(snapshot.reason || "خروجی معتبر دیده‌بان دریافت نشد.");
         sendSnapshotFor(filter, snapshot);
       } catch (error) {
-        const errorText = error.message || "اجرای فیلتر ناموفق بود";
+        const errorText = error && error.message ? error.message : "اجرای فیلتر ناموفق بود";
         renderMultiSheet(filter, null, errorText);
         chrome.runtime.sendMessage({
           type: "MONITOR_STATUS",
