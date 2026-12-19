@@ -6,36 +6,49 @@
 </head>
 <body>
 <main id="app">
-  <header><div><h1>دیده‌بان هوشمند بورس</h1><p>مدیریت فیلترهای TSETMC</p></div><span class="pill">اندروید · نسخهٔ افزونه</span></header>
-  <section class="sitebar"><button id="openSite">باز کردن دیده‌بان TSETMC</button><button id="startAll" class="secondary">شروع همه فیلترها</button><button id="stopMonitor" class="secondary">توقف همه</button></section>
-  <section class="transfer alert-settings">
-    <h2>تنظیمات هشدارها</h2>
-    <label class="setting-row"><input id="soundEnabled" type="checkbox"> هشدار صوتی فعال باشد</label>
-    <label class="setting-row"><input id="desktopEnabled" type="checkbox"> هشدار تصویری (اعلان سیستم) فعال باشد</label>
-    <div class="actions"><button id="testSound" class="secondary">تست صدا</button><button id="testDesktop" class="secondary">تست اعلان تصویری</button></div>
-    <p>تنظیمات به‌صورت خودکار ذخیره می‌شوند. نمایش اعلان به مجوز مرورگر و تنظیمات اعلان سیستم‌عامل بستگی دارد.</p>
-  </section>
-  <section class="editor">
-    <h2 id="formTitle">افزودن فیلتر</h2>
-    <label for="filterName">نام فیلتر</label>
-    <input id="filterName" maxlength="60" placeholder="نام دلخواه فیلتر">
-    <label for="filterCode">کد فیلتر TSETMC</label>
-    <textarea id="filterCode" rows="5" placeholder="کد فیلتر را اینجا وارد کن..."></textarea>
-    <div class="actions"><button id="save">ذخیره فیلتر</button><button id="clear" class="secondary">پاک کردن</button></div>
-  </section>
-  <section class="transfer">
-    <div><h2>به‌روزرسانی بانک نمادها</h2><p>فایل MarketWatch.htm جدید را انتخاب کن تا نام نمادها و شناسه‌های TSETMC به‌روزرسانی شوند.</p></div>
-    <div class="actions"><button id="updateSymbols">به‌روزرسانی بانک نمادها</button><input id="symbolFile" type="file" accept=".htm,.html,text/html" hidden></div>
-  </section>
-  <section class="transfer">
-    <div><h2>انتقال به کامپیوتر دیگر</h2><p>فیلترها را در یک فایل ذخیره یا از فایل قبلی وارد کن.</p></div>
-    <div class="actions"><button id="export">خروجی گرفتن</button><button id="importBtn" class="secondary">وارد کردن</button><input id="importFile" type="file" accept=".json,application/json" hidden></div>
-  </section>
+  <header class="brand-header"><img src="sodana-gold-logo.webp" alt="SODANA - Stock Market Monitor"><div class="brand-subtitle">Iranian Stock Market Filter Management Software</div></header>
+  <section class="sitebar"><button id="openSite" class="secondary">باز کردن دیده‌بان TSETMC</button><button id="startAll" class="secondary">شروع پایش فیلترهای انتخابی</button><button id="stopMonitor" class="secondary">توقف همه</button></section>
+  <details class="settings-group">
+    <summary><span>تنظیمات</span><span class="settings-arrow" aria-hidden="true">⌄</span></summary>
+    <section class="transfer alert-settings">
+      <h2>تنظیمات هشدارها</h2>
+      <label class="setting-row"><input id="soundEnabled" type="checkbox"> هشدار صوتی فعال باشد</label>
+      <label class="setting-row"><input id="desktopEnabled" type="checkbox"> هشدار تصویری (اعلان سیستم) فعال باشد</label>
+      <div class="actions"><button id="testSound" class="secondary">تست صدا</button><button id="testDesktop" class="secondary">تست اعلان تصویری</button></div>
+      <p>تنظیمات به‌صورت خودکار ذخیره می‌شوند. نمایش اعلان به مجوز برنامه و تنظیمات اعلان سیستم‌عامل بستگی دارد.</p>
+    </section>
+    <section class="transfer display-settings">
+      <h2>نحوه نمایش پنل شناور</h2>
+      <label class="setting-row"><input id="displayVertical" type="radio" name="dashboardDisplayMode" value="vertical" checked> عمودی و شناور</label>
+      <label class="setting-row"><input id="displayHorizontal" type="radio" name="dashboardDisplayMode" value="horizontal"> افقی</label>
+      <p>عمودی: کارت‌های فیلتر در چند ستون. افقی: کارت‌ها به‌صورت ردیفی نمایش داده می‌شوند.</p>
+    </section>
+    <section class="transfer symbol-bank-settings">
+      <div><h2>به‌روزرسانی بانک نمادها</h2><p>فایل MarketWatch.htm جدید را انتخاب کن تا نام نمادها و شناسه‌های TSETMC به‌روزرسانی شوند.</p></div>
+      <div class="actions"><button id="updateSymbols">به‌روزرسانی بانک نمادها</button><input id="symbolFile" type="file" accept=".htm,.html,text/html" hidden></div>
+    </section>
+  </details>
+  <details class="settings-group add-filter-group">
+    <summary><span>افزودن فیلتر</span><span class="settings-arrow" aria-hidden="true">⌄</span></summary>
+    <section class="editor">
+      <h2 id="formTitle">افزودن فیلتر</h2>
+      <label for="filterName">نام فیلتر</label>
+      <input id="filterName" maxlength="60" placeholder="نام دلخواه فیلتر">
+      <label for="filterCode">کد فیلتر TSETMC</label>
+      <textarea id="filterCode" rows="5" placeholder="کد فیلتر را اینجا وارد کن..."></textarea>
+      <div class="actions"><button id="save">ذخیره فیلتر</button><button id="clear" class="secondary">پاک کردن</button></div>
+    </section>
+    <section class="transfer">
+      <div><h2>وارد / استخراج فیلتر</h2><p>فیلترها را در یک فایل ذخیره یا از فایل پشتیبان وارد کن.</p></div>
+      <div class="actions"><button id="export">استخراج فیلتر</button><button id="importBtn" class="secondary">وارد کردن فیلتر</button><input id="importFile" type="file" accept=".json,application/json" hidden></div>
+    </section>
+  </details>
   <section>
     <div class="section-title"><h2>فیلترهای من</h2><span id="count">۰ از ۲۰</span></div>
     <div id="filters" class="filters"><p class="empty">هنوز فیلتری اضافه نکرده‌ای.</p></div>
   </section>
-  <footer><p id="status">پایش در همین برنامه انجام می‌شود؛ صفحهٔ TSETMC هنگام اجرا باز می‌ماند.</p></footer>
+  <footer><p id="status">هر فیلتر در یک شیت مستقل پایش می‌شود؛ می‌توانی به برنامهٔ دیگری بروی.</p></footer>
+  <div class="creator-credit">Created by: Seyed Morteza Tabatabaei</div>
 </main>
 <script src="extension/runtime.js"></script><script src="popup.js"></script>
 </body></html>
